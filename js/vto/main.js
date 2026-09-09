@@ -262,14 +262,19 @@ async function loadCatalog() {
     console.warn("catalog.json not found or invalid:", e.message);
   }
 
+  // Tag base catalog items with category
+  (baseCatalog.earrings || []).forEach(p => { p.category = "earring"; });
+  (baseCatalog.necklaces || []).forEach(p => { p.category = "necklace"; });
+
   // Merge stored custom products
   const customItems = getCustomProducts();
   const earrings = [...(baseCatalog.earrings || [])];
   const necklaces = [...(baseCatalog.necklaces || [])];
 
   customItems.forEach(item => {
-    const key = item.category === "necklace" ? "necklaces" : "earrings";
-    const target = key === "necklaces" ? necklaces : earrings;
+    const isNecklace = item.category === "necklace";
+    const target = isNecklace ? necklaces : earrings;
+    item.category = isNecklace ? "necklace" : "earring";
     if (!target.some(p => p.id === item.id)) {
       target.unshift(item);
     }
@@ -282,9 +287,14 @@ async function loadCatalog() {
 // ─── Product grid rendering ───────────────────────────────────────────────────
 
 function renderProductGrid() {
-  const key      = activeCategory === "earring" ? "earrings" : "necklaces";
-  const iconId   = activeCategory === "earring" ? "ic-gem" : "ic-chain";
-  let   products = catalog[key] || [];
+  const isNecklace = activeCategory === "necklace";
+  const key        = isNecklace ? "necklaces" : "earrings";
+  const iconId     = isNecklace ? "ic-chain" : "ic-gem";
+  
+  // Strictly filter products to only show items belonging to the active category
+  let products = (catalog[key] || []).filter((p) => {
+    return isNecklace ? (p.category === "necklace") : (p.category === "earring" || !p.category);
+  });
 
   if (searchQuery) {
     const q = searchQuery.toLowerCase();
@@ -409,11 +419,11 @@ function escHtml(str) {
 }
 
 function deleteProduct(id) {
-  const key = activeCategory === "earring" ? "earrings" : "necklaces";
-  const item = (catalog[key] || []).find(p => p.id === id);
+  const item = [...(catalog.earrings || []), ...(catalog.necklaces || [])].find(p => p.id === id);
   const name = item ? item.name : "Item";
 
-  catalog[key] = (catalog[key] || []).filter(p => p.id !== id);
+  catalog.earrings = (catalog.earrings || []).filter(p => p.id !== id);
+  catalog.necklaces = (catalog.necklaces || []).filter(p => p.id !== id);
   removeCustomProductFromStorage(id);
   customBlobs.delete(id);
   customBlobs.delete(id + "_thumb");
@@ -511,6 +521,14 @@ searchInput.addEventListener("input", (e) => {
 // ─── Upload Modal Interface & Logic ─────────────────────────────────────────
 
 function openUploadModal() {
+  const cat = activeCategory === "necklace" ? "necklace" : "earring";
+  const radio = document.querySelector(`input[name="jewelCategory"][value="${cat}"]`);
+  if (radio) {
+    radio.checked = true;
+    document.querySelectorAll(".category-radio-btn").forEach(btn => btn.classList.remove("active"));
+    const parent = radio.closest(".category-radio-btn");
+    if (parent) parent.classList.add("active");
+  }
   uploadModal.classList.add("open");
   uploadModal.setAttribute("aria-hidden", "false");
   jewelNameInput.focus();
@@ -633,9 +651,13 @@ uploadJewelryForm.addEventListener("submit", async (e) => {
           dateAdded: Date.now(),
         };
 
-        // Register in catalog
+        // Register strictly in the target category catalog
         const key = category === "necklace" ? "necklaces" : "earrings";
+        const otherKey = category === "necklace" ? "earrings" : "necklaces";
+        catalog[otherKey] = (catalog[otherKey] || []).filter(p => p.id !== id);
+        catalog[key] = (catalog[key] || []).filter(p => p.id !== id);
         catalog[key].unshift(product);
+
         saveCustomProductToStorage({
           id: product.id,
           name: product.name,
@@ -645,24 +667,23 @@ uploadJewelryForm.addEventListener("submit", async (e) => {
           dateAdded: product.dateAdded,
         });
 
-        // Switch to product's category if different
-        if (activeCategory !== category) {
-          activeCategory = category;
-          jewelryType = category;
-          document.querySelectorAll(".cat-tab").forEach(t => {
-            t.classList.toggle("active", t.dataset.cat === activeCategory);
-          });
-          renderPoseGuide(jewelryType);
-        }
+        // Switch to product's category tab
+        activeCategory = category;
+        jewelryType = category;
+        document.querySelectorAll(".cat-tab").forEach(t => {
+          t.classList.toggle("active", t.dataset.cat === activeCategory);
+        });
+        renderPoseGuide(jewelryType);
 
         // Close modal
         closeUploadModal();
 
         // Immediately select and apply onto live screen
         selectProduct(product);
+        renderProductGrid();
         showToast(autoDownload 
-          ? `✨ "${name}" normalized, saved & downloaded!`
-          : `✨ "${name}" uploaded, normalized with Anchor node & live on screen!`
+          ? `✨ "${name}" normalized, saved to ${key} & downloaded!`
+          : `✨ "${name}" uploaded to ${key} & live on screen!`
         );
       } catch (normErr) {
         console.warn("Could not binary export GLB, using in-memory model:", normErr);
@@ -676,10 +697,31 @@ uploadJewelryForm.addEventListener("submit", async (e) => {
           dateAdded: Date.now(),
         };
         const key = category === "necklace" ? "necklaces" : "earrings";
+        const otherKey = category === "necklace" ? "earrings" : "necklaces";
+        catalog[otherKey] = (catalog[otherKey] || []).filter(p => p.id !== id);
+        catalog[key] = (catalog[key] || []).filter(p => p.id !== id);
         catalog[key].unshift(product);
+
+        saveCustomProductToStorage({
+          id: product.id,
+          name: product.name,
+          category: product.category,
+          thumb: thumbDataUrl,
+          isCustom: true,
+          dateAdded: product.dateAdded,
+        });
+
+        activeCategory = category;
+        jewelryType = category;
+        document.querySelectorAll(".cat-tab").forEach(t => {
+          t.classList.toggle("active", t.dataset.cat === activeCategory);
+        });
+        renderPoseGuide(jewelryType);
+
         closeUploadModal();
         selectProduct(product);
-        showToast(`✨ "${name}" added to live try-on!`);
+        renderProductGrid();
+        showToast(`✨ "${name}" added to ${key}!`);
       }
     },
     undefined,
