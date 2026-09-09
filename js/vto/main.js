@@ -233,13 +233,66 @@ function removeCustomProductFromStorage(id) {
   }
 }
 
+// ─── IndexedDB Binary Model Storage (Offline & Local Persistence) ────────────
+const DB_NAME = "vto_model_db";
+const STORE_NAME = "models";
+
+function openModelDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(STORE_NAME)) {
+        req.result.createObjectStore(STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveGlbToIndexedDB(id, blobOrBuffer) {
+  try {
+    const db = await openModelDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).put(blobOrBuffer, id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (e) {
+    console.warn("Could not save GLB to IndexedDB:", e);
+  }
+}
+
+async function getGlbFromIndexedDB(id) {
+  try {
+    const db = await openModelDB();
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const req = tx.objectStore(STORE_NAME).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch (e) {
+    return null;
+  }
+}
+
+async function deleteGlbFromIndexedDB(id) {
+  try {
+    const db = await openModelDB();
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    tx.objectStore(STORE_NAME).delete(id);
+  } catch (e) {}
+}
+
 // In-memory registry for Blob objects/URLs created during this session
 const customBlobs = new Map();
 
 // ─── Toast Notification ───────────────────────────────────────────────────────
 
 let toastTimeout = null;
-function showToast(message, duration = 3200) {
+function showToast(message, duration = 3500) {
   if (!vtoToast) return;
   vtoToast.textContent = message;
   vtoToast.classList.add("show");
@@ -483,6 +536,7 @@ function deleteProduct(id) {
   removeCustomProductFromStorage(id);
   customBlobs.delete(id);
   customBlobs.delete(id + "_thumb");
+  deleteGlbFromIndexedDB(id);
 
   // Call Vercel cloud delete API in background
   fetch("/api/delete", {
@@ -502,7 +556,7 @@ function deleteProduct(id) {
 
 // ─── Product selection ────────────────────────────────────────────────────────
 
-function selectProduct(product) {
+async function selectProduct(product) {
   // Clear any test-upload state
   currentAssetKey = product.id;
   activeProductId = product.id;
@@ -530,8 +584,25 @@ function selectProduct(product) {
   hint.textContent = `Loading "${product.name}"…`;
   preflightReport.textContent = "";
 
-  // GLB source can be a URL or a Blob URL registered in memory
-  const glbSource = customBlobs.get(product.id) || product.glb;
+  // Resolve GLB source: check in-memory map, then cloud URL, then IndexedDB
+  let glbSource = customBlobs.get(product.id);
+
+  if (!glbSource && product.glb && (product.glb.startsWith("http://") || product.glb.startsWith("https://") || product.glb.startsWith("./") || product.glb.startsWith("/"))) {
+    glbSource = product.glb;
+  }
+
+  // If source was a local blob URL or missing, restore from IndexedDB
+  if (!glbSource || glbSource.startsWith("blob:")) {
+    try {
+      const storedBlob = await getGlbFromIndexedDB(product.id);
+      if (storedBlob) {
+        glbSource = URL.createObjectURL(storedBlob);
+        customBlobs.set(product.id, glbSource);
+      }
+    } catch (e) {
+      console.warn("Could not retrieve from IndexedDB:", e);
+    }
+  }
 
   if (!glbSource) {
     hint.textContent = `Please re-upload "${product.name}" file for this session.`;
@@ -727,6 +798,9 @@ uploadJewelryForm.addEventListener("submit", async (e) => {
           downloadBlob(normResult.blob, normResult.filename);
         }
 
+        // Save to IndexedDB so it never vanishes on page reload
+        await saveGlbToIndexedDB(id, normResult.blob);
+
         let cloudUploadSuccess = false;
         let finalProduct = null;
 
@@ -804,9 +878,7 @@ uploadJewelryForm.addEventListener("submit", async (e) => {
         showToast(
           cloudUploadSuccess
             ? `☁️ "${name}" saved to Vercel Cloud Storage & live for all visitors!`
-            : (autoDownload 
-                ? `✨ "${name}" normalized, saved to ${key} & downloaded!`
-                : `✨ "${name}" uploaded to ${key} & live on screen!`)
+            : `💾 "${name}" saved to your browser catalogue!`
         );
       } catch (normErr) {
         console.warn("Could not binary export GLB, using in-memory model:", normErr);
