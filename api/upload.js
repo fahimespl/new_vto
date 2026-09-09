@@ -8,6 +8,16 @@ export const config = {
   },
 };
 
+function getBlobToken() {
+  return (
+    process.env.BLOB_READ_WRITE_TOKEN ||
+    process.env.vto_READ_WRITE_TOKEN ||
+    process.env.VTO_READ_WRITE_TOKEN ||
+    Object.entries(process.env).find(([k]) => k.toUpperCase().endsWith('_READ_WRITE_TOKEN'))?.[1] ||
+    null
+  );
+}
+
 export default async function handler(req, res) {
   // Set CORS headers
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -37,14 +47,15 @@ export default async function handler(req, res) {
     cleanCategory = 'earring';
   }
   const cleanId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const token = getBlobToken();
 
   // If no Vercel Blob token configured, signal client to use local fallback
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+  if (!token) {
     return res.status(200).json({
       success: false,
       fallback: true,
       category: cleanCategory,
-      message: 'Vercel Blob storage is not connected (BLOB_READ_WRITE_TOKEN missing). Saving locally in your browser.'
+      message: 'Vercel Blob storage is not connected (READ_WRITE_TOKEN missing). Saving locally in your browser.'
     });
   }
 
@@ -54,6 +65,7 @@ export default async function handler(req, res) {
     const safeGlbName = `models/${cleanCategory}/${cleanId}_${Date.now()}.glb`;
     const glbBlob = await put(safeGlbName, glbBuffer, {
       access: 'public',
+      token,
       contentType: 'model/gltf-binary',
     });
 
@@ -65,6 +77,7 @@ export default async function handler(req, res) {
       const safeThumbName = `thumbs/${cleanCategory}/${cleanId}_${Date.now()}.png`;
       const thumbBlob = await put(safeThumbName, thumbBuffer, {
         access: 'public',
+        token,
         contentType: 'image/png',
       });
       thumbUrl = thumbBlob.url;
@@ -83,7 +96,7 @@ export default async function handler(req, res) {
     // 3. Atomically update central vto_catalog.json in Vercel Blob
     let remoteCatalog = { earrings: [], necklaces: [] };
     try {
-      const { blobs } = await list({ prefix: 'vto_catalog.json' });
+      const { blobs } = await list({ prefix: 'vto_catalog.json', token });
       if (blobs && blobs.length > 0) {
         const catBlob = blobs[0];
         const resp = await fetch(catBlob.url, { cache: 'no-store' });
@@ -102,6 +115,7 @@ export default async function handler(req, res) {
     // Save updated catalog to Vercel Blob
     await put('vto_catalog.json', JSON.stringify(remoteCatalog, null, 2), {
       access: 'public',
+      token,
       addRandomSuffix: false,
       contentType: 'application/json',
     });

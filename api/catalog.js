@@ -2,6 +2,16 @@ import { list } from '@vercel/blob';
 import fs from 'fs';
 import path from 'path';
 
+function getBlobToken() {
+  return (
+    process.env.BLOB_READ_WRITE_TOKEN ||
+    process.env.vto_READ_WRITE_TOKEN ||
+    process.env.VTO_READ_WRITE_TOKEN ||
+    Object.entries(process.env).find(([k]) => k.toUpperCase().endsWith('_READ_WRITE_TOKEN'))?.[1] ||
+    null
+  );
+}
+
 export default async function handler(req, res) {
   // Allow CORS
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -40,10 +50,12 @@ export default async function handler(req, res) {
     const earrings = [...(baseCatalog.earrings || [])].map(i => ({ ...i, category: 'earring' }));
     const necklaces = [...(baseCatalog.necklaces || [])].map(i => ({ ...i, category: 'necklace' }));
 
+    const token = getBlobToken();
+
     // 2. Fetch remote items from Vercel Blob if token is available
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
+    if (token) {
       try {
-        const { blobs } = await list({ prefix: 'vto_catalog.json' });
+        const { blobs } = await list({ prefix: 'vto_catalog.json', token });
         if (blobs && blobs.length > 0) {
           const remoteCatalogBlob = blobs[0];
           const response = await fetch(remoteCatalogBlob.url, { cache: 'no-store' });
@@ -72,7 +84,7 @@ export default async function handler(req, res) {
       }
     }
 
-    return res.status(200).json({ earrings, necklaces, hasBlobStorage: Boolean(process.env.BLOB_READ_WRITE_TOKEN) });
+    return res.status(200).json({ earrings, necklaces, hasBlobStorage: Boolean(token) });
   } catch (error) {
     console.error('API /catalog error:', error);
     return res.status(500).json({ error: error.message || 'Internal Server Error' });

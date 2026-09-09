@@ -1,5 +1,15 @@
 import { del, put, list } from '@vercel/blob';
 
+function getBlobToken() {
+  return (
+    process.env.BLOB_READ_WRITE_TOKEN ||
+    process.env.vto_READ_WRITE_TOKEN ||
+    process.env.VTO_READ_WRITE_TOKEN ||
+    Object.entries(process.env).find(([k]) => k.toUpperCase().endsWith('_READ_WRITE_TOKEN'))?.[1] ||
+    null
+  );
+}
+
 export default async function handler(req, res) {
   // Set CORS headers
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -17,13 +27,15 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Missing product id' });
   }
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+  const token = getBlobToken();
+
+  if (!token) {
     return res.status(200).json({ success: true, localOnly: true });
   }
 
   try {
     let remoteCatalog = { earrings: [], necklaces: [] };
-    const { blobs } = await list({ prefix: 'vto_catalog.json' });
+    const { blobs } = await list({ prefix: 'vto_catalog.json', token });
     let catBlob = blobs && blobs[0];
 
     if (catBlob) {
@@ -39,10 +51,10 @@ export default async function handler(req, res) {
 
     if (targetProduct) {
       if (targetProduct.glb && targetProduct.glb.includes('blob.vercel-storage.com')) {
-        try { await del(targetProduct.glb); } catch (e) { console.warn('Could not del glb blob:', e); }
+        try { await del(targetProduct.glb, { token }); } catch (e) { console.warn('Could not del glb blob:', e); }
       }
       if (targetProduct.thumb && targetProduct.thumb.includes('blob.vercel-storage.com')) {
-        try { await del(targetProduct.thumb); } catch (e) { console.warn('Could not del thumb blob:', e); }
+        try { await del(targetProduct.thumb, { token }); } catch (e) { console.warn('Could not del thumb blob:', e); }
       }
     }
 
@@ -52,6 +64,7 @@ export default async function handler(req, res) {
     // Save updated catalog to Vercel Blob
     await put('vto_catalog.json', JSON.stringify(remoteCatalog, null, 2), {
       access: 'public',
+      token,
       addRandomSuffix: false,
       contentType: 'application/json',
     });
