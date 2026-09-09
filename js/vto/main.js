@@ -249,17 +249,47 @@ function showToast(message, duration = 3200) {
   }, duration);
 }
 
+// Helper to convert Blob into base64 string
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = reader.result || "";
+      const base64data = result.includes(",") ? result.split(",")[1] : result;
+      resolve(base64data);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
 // ─── Catalog loading ─────────────────────────────────────────────────────────
 
 async function loadCatalog() {
   let baseCatalog = { earrings: [], necklaces: [] };
+
+  // 1. Try fetching from Vercel Serverless API (/api/catalog) for cloud persisted items
   try {
-    const res = await fetch("./catalog.json");
-    if (res.ok) {
-      baseCatalog = await res.json();
+    const apiRes = await fetch("/api/catalog", { cache: "no-store" });
+    if (apiRes.ok) {
+      const data = await apiRes.json();
+      baseCatalog = {
+        earrings: data.earrings || [],
+        necklaces: data.necklaces || []
+      };
+    } else {
+      throw new Error("API /api/catalog returned " + apiRes.status);
     }
-  } catch (e) {
-    console.warn("catalog.json not found or invalid:", e.message);
+  } catch (apiErr) {
+    // Fallback to static catalog.json if running locally without backend
+    try {
+      const res = await fetch("./catalog.json");
+      if (res.ok) {
+        baseCatalog = await res.json();
+      }
+    } catch (e) {
+      console.warn("catalog.json not found or invalid:", e.message);
+    }
   }
 
   // Tag base catalog items with category
@@ -427,6 +457,13 @@ function deleteProduct(id) {
   removeCustomProductFromStorage(id);
   customBlobs.delete(id);
   customBlobs.delete(id + "_thumb");
+
+  // Call Vercel cloud delete API in background
+  fetch("/api/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id })
+  }).catch(e => console.warn("Cloud delete failed or offline:", e));
 
   if (activeProductId === id) {
     activeProductId = null;
@@ -641,7 +678,40 @@ uploadJewelryForm.addEventListener("submit", async (e) => {
           downloadBlob(normResult.blob, normResult.filename);
         }
 
-        const product = {
+        let cloudUploadSuccess = false;
+        let finalProduct = null;
+
+        // Try uploading to Vercel Blob Storage via /api/upload
+        try {
+          submitUploadModalBtn.innerHTML = `<svg class="spinning" width="14" height="14" stroke="currentColor" fill="none"><use href="#ic-refresh"/></svg> Saving to Cloud Storage…`;
+          const glbBase64 = await blobToBase64(normResult.blob);
+          const uploadRes = await fetch("/api/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id,
+              name,
+              category,
+              glbBase64,
+              thumbBase64: thumbDataUrl,
+              filename: normResult.filename
+            })
+          });
+
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            if (uploadData.success && uploadData.product) {
+              finalProduct = uploadData.product;
+              cloudUploadSuccess = true;
+            } else if (uploadData.fallback) {
+              console.log("Vercel Blob storage notice:", uploadData.message);
+            }
+          }
+        } catch (apiErr) {
+          console.warn("Could not reach /api/upload, using local session:", apiErr);
+        }
+
+        const product = finalProduct || {
           id,
           name,
           category,
@@ -654,15 +724,16 @@ uploadJewelryForm.addEventListener("submit", async (e) => {
         // Register strictly in the target category catalog
         const key = category === "necklace" ? "necklaces" : "earrings";
         const otherKey = category === "necklace" ? "earrings" : "necklaces";
-        catalog[otherKey] = (catalog[otherKey] || []).filter(p => p.id !== id);
-        catalog[key] = (catalog[key] || []).filter(p => p.id !== id);
+        catalog[otherKey] = (catalog[otherKey] || []).filter(p => p.id !== product.id);
+        catalog[key] = (catalog[key] || []).filter(p => p.id !== product.id);
         catalog[key].unshift(product);
 
         saveCustomProductToStorage({
           id: product.id,
           name: product.name,
           category: product.category,
-          thumb: thumbDataUrl,
+          glb: product.glb,
+          thumb: product.thumb,
           isCustom: true,
           dateAdded: product.dateAdded,
         });
@@ -681,9 +752,12 @@ uploadJewelryForm.addEventListener("submit", async (e) => {
         // Immediately select and apply onto live screen
         selectProduct(product);
         renderProductGrid();
-        showToast(autoDownload 
-          ? `✨ "${name}" normalized, saved to ${key} & downloaded!`
-          : `✨ "${name}" uploaded to ${key} & live on screen!`
+        showToast(
+          cloudUploadSuccess
+            ? `☁️ "${name}" saved to Vercel Cloud Storage & live for all visitors!`
+            : (autoDownload 
+                ? `✨ "${name}" normalized, saved to ${key} & downloaded!`
+                : `✨ "${name}" uploaded to ${key} & live on screen!`)
         );
       } catch (normErr) {
         console.warn("Could not binary export GLB, using in-memory model:", normErr);
