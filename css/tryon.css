@@ -1091,3 +1091,55 @@ svg { display: block; flex-shrink: 0; }
   color: #f3ede6; font-family: monospace;
 }
 
+/* ══════════════════════════════════════════════════════
+   TABLET & MOBILE RESPONSIVE OPTIMIZATIONS
+══════════════════════════════════════════════════════ */
+@media (max-width: 860px) {
+  :root {
+    --sidebar-w: min(320px, 85vw);
+  }
+
+  /* Safe areas for iPads with notches / dynamic islands */
+  #stage {
+    padding-top: env(safe-area-inset-top, 0);
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+
+  #sidebar {
+    max-width: 85vw;
+    box-shadow: 8px 0 48px rgba(0,0,0,0.7);
+  }
+
+  #openBtn {
+    top: max(16px, env(safe-area-inset-top, 16px));
+    left: max(16px, env(safe-area-inset-left, 16px));
+  }
+
+  .modal-card {
+    max-width: 92vw;
+    max-height: 88vh;
+    padding: 18px;
+  }
+
+  #poseLiveStatus {
+    bottom: max(20px, env(safe-area-inset-bottom, 20px));
+    font-size: 11px;
+    padding: 6px 16px;
+  }
+
+  #status {
+    bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    right: max(10px, env(safe-area-inset-right, 10px));
+  }
+}
+
+@media (max-height: 640px) and (orientation: landscape) {
+  .modal-card {
+    max-height: 94vh;
+    padding: 14px;
+  }
+  .modal-title { font-size: 14px; }
+  .dropzone { min-height: 80px; padding: 12px; }
+}
+
+
