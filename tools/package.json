@@ -1,0 +1,14 @@
+{
+  "name": "jewelry-vto-tools",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Offline GLB normalization tools for the jewelry VTO pipeline",
+  "scripts": {
+    "check": "node batchCheckAssets.mjs",
+    "normalize": "node normalize.mjs"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.0.0",
+    "@gltf-transform/extensions": "^4.0.0"
+  }
+}

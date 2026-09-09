@@ -1,0 +1,5 @@
+{
+  "_comment": "Add your normalized jewelry models here. Each entry needs: id (unique), name, glb (path to .glb file), thumb (optional path to preview image).",
+  "earrings": [],
+  "necklaces": []
+}

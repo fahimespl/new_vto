@@ -1,0 +1,127 @@
+/* ─────────────────────────────────────────
+   base.css — Reset, fonts, design tokens,
+   shared utilities used across all pages.
+───────────────────────────────────────── */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+/* ── Reset ───────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
+img, video { display: block; max-width: 100%; }
+button, input, select { font-family: inherit; }
+a { color: inherit; text-decoration: none; }
+ul { list-style: none; }
+
+/* ── Tokens ──────────────────────────── */
+:root {
+  /* Colours */
+  --c-bg:        #ffffff;
+  --c-bg-soft:   #f9f7f4;
+  --c-bg-dark:   #0c0c0c;
+  --c-text:      #0c0c0c;
+  --c-muted:     #6b6866;
+  --c-border:    #e8e2d8;
+  --c-gold:      #c9a84c;
+  --c-gold-lt:   #f5edd0;
+  --c-gold-dk:   #a07c2a;
+  --c-white:     #ffffff;
+
+  /* Typography */
+  --font:        'Inter', system-ui, sans-serif;
+
+  /* Spacing */
+  --gap-xs:  8px;
+  --gap-sm:  16px;
+  --gap-md:  32px;
+  --gap-lg:  64px;
+  --gap-xl:  120px;
+
+  /* Radius */
+  --r-sm:  8px;
+  --r-md:  16px;
+  --r-lg:  24px;
+  --r-xl:  40px;
+  --r-full: 9999px;
+
+  /* Transitions */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --t-fast: 0.18s;
+  --t-med:  0.32s;
+}
+
+/* ── Base ────────────────────────────── */
+body {
+  font-family: var(--font);
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+/* ── Shared utilities ────────────────── */
+.container {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--gap-md);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 28px;
+  border-radius: var(--r-full);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+  border: none;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: var(--c-text);
+  color: var(--c-white);
+}
+.btn-primary:hover {
+  background: #2a2a2a;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 24px rgba(0,0,0,0.18);
+}
+
+.btn-gold {
+  background: var(--c-gold);
+  color: var(--c-white);
+}
+.btn-gold:hover {
+  background: var(--c-gold-dk);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 24px rgba(201,168,76,0.35);
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--c-text);
+  border: 1.5px solid var(--c-border);
+}
+.btn-outline:hover {
+  border-color: var(--c-text);
+  transform: translateY(-1px);
+}
+
+/* ── Fade-in animation (triggered by JS) */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.6s var(--ease), transform 0.6s var(--ease);
+}
+.reveal.visible {
+  opacity: 1;
+  transform: none;
+}
+.reveal-delay-1 { transition-delay: 0.1s; }
+.reveal-delay-2 { transition-delay: 0.2s; }
+.reveal-delay-3 { transition-delay: 0.3s; }
+.reveal-delay-4 { transition-delay: 0.4s; }

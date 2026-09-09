@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jewelry VTO — Virtual Try-On for Fine Jewelry</title>
+  <meta name="description" content="Try on earrings and necklaces live on your face — no app download, just your browser. Powered by AI face tracking." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+
+  <!-- Reusable SVG symbol definitions -->
+  <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- Gem / Diamond -->
+      <symbol id="ico-gem" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 3h12l4 6-10 13L2 9Z"/>
+        <path d="M11 3 8 9l4 13 4-13-3-6"/>
+        <path d="M2 9h20"/>
+      </symbol>
+      <!-- Camera -->
+      <symbol id="ico-camera" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+        <circle cx="12" cy="13" r="3"/>
+      </symbol>
+      <!-- Sparkle / Star -->
+      <symbol id="ico-sparkle" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>
+        <path d="M20 3v4m2-2h-4"/>
+        <path d="M4 17v2m1-1H3"/>
+      </symbol>
+      <!-- Target / Crosshair -->
+      <symbol id="ico-target" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <circle cx="12" cy="12" r="6"/>
+        <circle cx="12" cy="12" r="2"/>
+      </symbol>
+      <!-- Zap / Lightning -->
+      <symbol id="ico-zap" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>
+      </symbol>
+      <!-- Shield Check -->
+      <symbol id="ico-shield" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        <path d="m9 12 2 2 4-4"/>
+      </symbol>
+      <!-- Globe -->
+      <symbol id="ico-globe" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M2 12h20"/>
+        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+      </symbol>
+      <!-- Check -->
+      <symbol id="ico-check" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 6 9 17l-5-5"/>
+      </symbol>
+      <!-- Arrow Right -->
+      <symbol id="ico-arrow" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12h14m-7-7 7 7-7 7"/>
+      </symbol>
+      <!-- Necklace / Link chain -->
+      <symbol id="ico-chain" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <style>
+    /* ── Reset ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
+    img, svg { display: block; }
+    img { max-width: 100%; }
+    a { text-decoration: none; color: inherit; }
+    ul { list-style: none; }
+
+    /* ── Tokens ────────────────────────────────── */
+    :root {
+      --white:  #ffffff;
+      --off:    #FAFAF8;
+      --warm:   #F3EDE6;
+      --text:   #111111;
+      --muted:  #72706A;
+      --subtle: #B8B3AB;
+      --border: #E8E2DA;
+      --gold:   #C9A84C;
+      --gold-l: #F7EFDA;
+      --gold-d: #9B7B2E;
+      --dark:   #111111;
+      --ease:   cubic-bezier(0.4,0,0.2,1);
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--white);
+      color: var(--text);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── SVG icon helper ───────────────────────── */
+    .icon {
+      display: inline-block;
+      flex-shrink: 0;
+      stroke: currentColor;
+    }
+
+    /* ── Scroll reveal ─────────────────────────── */
+    .rv {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity 0.65s var(--ease), transform 0.65s var(--ease);
+    }
+    .rv.on  { opacity: 1; transform: none; }
+    .rv.d1  { transition-delay: 0.08s; }
+    .rv.d2  { transition-delay: 0.17s; }
+    .rv.d3  { transition-delay: 0.26s; }
+    .rv.d4  { transition-delay: 0.35s; }
+
+    /* ── Layout ────────────────────────────────── */
+    .w {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 48px;
+    }
+
+    /* ── Shared components ─────────────────────── */
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 14px;
+      border-radius: 100px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+    }
+    .chip-gold { background: var(--gold-l); color: var(--gold-d); }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 13px 26px; border-radius: 100px;
+      font-size: 14px; font-weight: 600;
+      cursor: pointer; border: none;
+      transition: all 0.22s var(--ease);
+      white-space: nowrap;
+    }
+    .btn-dark  { background: var(--dark); color: #fff; }
+    .btn-dark:hover  { background: #2a2a2a; transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.18); }
+    .btn-ghost { background: transparent; color: var(--text); border: 1.5px solid var(--border); }
+    .btn-ghost:hover { border-color: var(--text); transform: translateY(-2px); }
+    .btn-gold  { background: var(--gold); color: #fff; }
+    .btn-gold:hover  { background: var(--gold-d); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(201,168,76,0.35); }
+
+    .kicker {
+      font-size: 11px; font-weight: 700;
+      letter-spacing: 2px; text-transform: uppercase;
+      color: var(--gold); margin-bottom: 16px;
+    }
+    .h2 {
+      font-size: clamp(28px,3.6vw,50px);
+      font-weight: 800; letter-spacing: -1.5px; line-height: 1.08;
+    }
+    .lead {
+      font-size: 17px; color: var(--muted);
+      line-height: 1.7; margin-top: 14px;
+    }
+
+    /* ══════════════════════════════════════════════
+       NAV
+    ══════════════════════════════════════════════ */
+    .nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 800;
+      transition: background 0.3s, box-shadow 0.3s, backdrop-filter 0.3s;
+    }
+    .nav.solid {
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(20px) saturate(180%);
+      box-shadow: 0 1px 0 var(--border), 0 4px 24px rgba(0,0,0,0.04);
+    }
+    .nav-row {
+      height: 70px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .logo {
+      display: flex; align-items: center; gap: 9px;
+      font-size: 16px; font-weight: 800; letter-spacing: -0.5px;
+    }
+    .logo-gem { color: var(--gold); }
+    .logo-accent { color: var(--gold); }
+    .nav-links {
+      display: flex; gap: 32px;
+      font-size: 14px; font-weight: 500; color: var(--muted);
+    }
+    .nav-links a { transition: color 0.15s; }
+    .nav-links a:hover { color: var(--text); }
+
+    /* ══════════════════════════════════════════════
+       HERO
+    ══════════════════════════════════════════════ */
+    .hero {
+      min-height: 100vh;
+      padding-top: 70px;
+      display: grid;
+      grid-template-columns: 52% 48%;
+    }
+    .hero-l {
+      display: flex; align-items: center;
+      padding: 80px 0;
+      background: var(--white);
+    }
+    .hero-l-content {
+      max-width: 520px;
+      margin-left: auto;
+      padding-right: 64px;
+      padding-left: 48px;
+    }
+    .hero-chip { margin-bottom: 28px; }
+
+    .hero-h1 {
+      font-size: clamp(46px, 5.2vw, 80px);
+      font-weight: 800;
+      letter-spacing: -3px;
+      line-height: 1.02;
+      color: var(--text);
+      margin-bottom: 22px;
+    }
+    .hero-h1 span {
+      color: var(--gold);
+      position: relative;
+    }
+    .hero-h1 span::after {
+      content: '';
+      position: absolute;
+      left: 0; bottom: 2px;
+      width: 100%; height: 3px;
+      background: var(--gold);
+      border-radius: 2px; opacity: 0.4;
+      transform: scaleX(0);
+      transform-origin: left;
+      animation: ul-in 0.8s 1s var(--ease) forwards;
+    }
+    @keyframes ul-in { to { transform: scaleX(1); } }
+
+    .hero-p {
+      font-size: 17px; color: var(--muted);
+      line-height: 1.7; margin-bottom: 32px;
+    }
+    .hero-btns { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+    .hero-stats {
+      display: flex; align-items: stretch; gap: 0;
+      margin-top: 40px; padding-top: 32px;
+      border-top: 1px solid var(--border);
+    }
+    .stat {
+      flex: 1; display: flex; flex-direction: column; gap: 3px;
+      padding-right: 24px;
+      border-right: 1px solid var(--border);
+    }
+    .stat:last-child { border-right: none; padding-right: 0; padding-left: 24px; flex: none; }
+    .stat:not(:first-child):not(:last-child) { padding-left: 24px; }
+    .stat-n { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+    .stat-l { font-size: 12px; color: var(--muted); font-weight: 500; }
+
+    .hero-r {
+      position: relative; overflow: hidden;
+      background: var(--warm);
+    }
+    .hero-r img {
+      width: 100%; height: 100%;
+      object-fit: cover; object-position: 60% top;
+    }
+    .hero-r::before {
+      content: '';
+      position: absolute; left: 0; top: 0; bottom: 0; width: 100px;
+      background: linear-gradient(to right, var(--white), transparent);
+      z-index: 1;
+    }
+    /* Live badge */
+    .live-badge {
+      position: absolute; bottom: 48px; left: 20px; z-index: 2;
+      background: var(--white);
+      border-radius: 14px;
+      padding: 14px 18px;
+      display: flex; align-items: center; gap: 12px;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.12), 0 4px 12px rgba(0,0,0,0.06);
+      animation: badge-float 3.5s ease-in-out infinite;
+    }
+    @keyframes badge-float {
+      0%,100% { transform: translateY(0); }
+      50%      { transform: translateY(-7px); }
+    }
+    .live-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: #22C55E; flex-shrink: 0;
+      box-shadow: 0 0 0 3px rgba(34,197,94,0.18);
+      animation: dot-pulse 2s ease infinite;
+    }
+    @keyframes dot-pulse {
+      0%,100% { box-shadow: 0 0 0 3px rgba(34,197,94,0.18); }
+      50%      { box-shadow: 0 0 0 7px rgba(34,197,94,0.08); }
+    }
+    .live-txt strong { display: block; font-size: 13px; font-weight: 700; line-height: 1.3; }
+    .live-txt span   { font-size: 11.5px; color: var(--muted); }
+
+    /* ══════════════════════════════════════════════
+       TRUST MARQUEE
+    ══════════════════════════════════════════════ */
+    .marquee-wrap {
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: var(--off);
+      padding: 15px 0; overflow: hidden;
+    }
+    .marquee-track {
+      display: flex; align-items: center; gap: 0;
+      width: max-content;
+      animation: marquee 30s linear infinite;
+    }
+    .marquee-wrap:hover .marquee-track { animation-play-state: paused; }
+    @keyframes marquee { to { transform: translateX(-50%); } }
+
+    .m-item {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12.5px; font-weight: 500;
+      color: var(--muted); white-space: nowrap;
+      padding: 0 32px;
+    }
+    .m-item .icon { color: var(--gold); }
+    .m-sep {
+      width: 1px; height: 18px; background: var(--border);
+      flex-shrink: 0;
+    }
+
+    /* ══════════════════════════════════════════════
+       HOW IT WORKS
+    ══════════════════════════════════════════════ */
+    .how { padding: 120px 0; background: var(--white); }
+    .how-head { text-align: center; max-width: 600px; margin: 0 auto 72px; }
+    .how-head .lead { max-width: 420px; margin: 14px auto 0; }
+
+    .how-grid {
+      display: grid; grid-template-columns: repeat(3,1fr); gap: 24px;
+    }
+    .how-card {
+      background: var(--off); border: 1px solid var(--border);
+      border-radius: 24px; padding: 40px 36px;
+      position: relative;
+      transition: box-shadow 0.3s var(--ease), transform 0.3s var(--ease);
+    }
+    .how-card:hover {
+      box-shadow: 0 16px 48px rgba(0,0,0,0.07);
+      transform: translateY(-4px);
+    }
+    .how-num {
+      position: absolute; top: 32px; right: 36px;
+      font-size: 40px; font-weight: 800;
+      color: var(--border); letter-spacing: -2px; line-height: 1;
+    }
+    .how-icon-wrap {
+      width: 52px; height: 52px; border-radius: 16px;
+      background: var(--gold-l);
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 22px;
+    }
+    .how-icon-wrap .icon { color: var(--gold-d); }
+    .how-title { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 10px; }
+    .how-desc  { font-size: 14px; color: var(--muted); line-height: 1.65; }
+
+    /* ══════════════════════════════════════════════
+       COLLECTIONS (Redesigned Luxury Cards)
+    ══════════════════════════════════════════════ */
+    .coll { padding: 0 0 130px; }
+    .coll-head { text-align: center; max-width: 600px; margin: 0 auto 56px; }
+    .coll-head .lead { max-width: 440px; margin: 14px auto 0; }
+
+    .coll-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+    }
+
+    .coll-card {
+      border-radius: 32px;
+      overflow: hidden;
+      cursor: pointer;
+      position: relative;
+      aspect-ratio: 4/5;
+      background: var(--warm);
+      border: 1px solid rgba(255,255,255,0.7);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.04);
+      transition: transform 0.5s var(--ease), box-shadow 0.5s var(--ease), border-color 0.5s;
+    }
+    .coll-card:hover {
+      transform: translateY(-8px);
+      box-shadow: 0 32px 80px rgba(201,168,76,0.18), 0 12px 32px rgba(0,0,0,0.12);
+      border-color: rgba(201,168,76,0.5);
+    }
+
+    .coll-card img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      object-position: center top;
+      transition: transform 0.8s cubic-bezier(0.2, 0, 0.2, 1);
+    }
+    .coll-card:hover img {
+      transform: scale(1.06);
+    }
+
+    .coll-overlay {
+      position: absolute; inset: 0;
+      background: linear-gradient(to top,
+        rgba(8,8,14,0.92) 0%,
+        rgba(8,8,14,0.52) 42%,
+        rgba(8,8,14,0.10) 68%,
+        transparent 100%);
+      pointer-events: none;
+    }
+
+    /* Top glass bar with category pill and live tag */
+    .coll-top {
+      position: absolute; top: 24px; left: 24px; right: 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      z-index: 2;
+    }
+    .coll-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 7px 14px;
+      border-radius: 100px;
+      background: rgba(14, 16, 28, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: #fff;
+      font-size: 11.5px; font-weight: 700;
+      letter-spacing: 0.8px; text-transform: uppercase;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    }
+    .coll-pill svg { color: var(--gold); }
+
+    .coll-live-tag {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px;
+      border-radius: 100px;
+      background: rgba(34, 197, 94, 0.15);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      color: #86efac;
+      font-size: 11px; font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    .coll-live-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 0 2px rgba(34,197,94,0.3);
+      animation: dot-pulse 2s ease infinite;
+    }
+
+    /* Bottom body */
+    .coll-body {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      padding: 36px 32px 32px;
+      z-index: 2;
+      display: flex; flex-direction: column; gap: 10px;
+      transform: translateY(6px);
+      transition: transform 0.4s var(--ease);
+    }
+    .coll-card:hover .coll-body {
+      transform: translateY(0);
+    }
+
+    .coll-kicker {
+      font-size: 11px; font-weight: 700; letter-spacing: 2px;
+      text-transform: uppercase; color: var(--gold);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .coll-name {
+      font-size: clamp(28px, 3.2vw, 40px);
+      font-weight: 800; letter-spacing: -1.2px;
+      color: #fff; line-height: 1.05;
+    }
+
+    /* Tag chips */
+    .coll-tags {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin: 4px 0 10px;
+    }
+    .coll-tag {
+      padding: 4px 10px;
+      border-radius: 100px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: rgba(255,255,255,0.75);
+      font-size: 11px; font-weight: 500;
+      backdrop-filter: blur(8px);
+    }
+
+    /* CTA button inside card */
+    .coll-btn {
+      display: inline-flex; align-items: center; justify-content: space-between;
+      padding: 13px 22px;
+      border-radius: 100px;
+      font-size: 13.5px; font-weight: 700;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.25);
+      color: #fff;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      transition: all 0.35s var(--ease);
+      margin-top: 4px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+    .coll-btn-text {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .coll-btn-icon {
+      width: 26px; height: 26px; border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.35s var(--ease);
+    }
+    .coll-card:hover .coll-btn {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: #fff;
+      box-shadow: 0 8px 30px rgba(201,168,76,0.45);
+    }
+    .coll-card:hover .coll-btn-icon {
+      background: #fff;
+      color: var(--dark);
+      transform: translateX(3px);
+    }
+    .coll-card:hover .coll-btn-icon svg {
+      stroke: var(--dark);
+    }
+
+    /* ══════════════════════════════════════════════
+       FEATURES
+    ══════════════════════════════════════════════ */
+    .feat { padding: 120px 0; background: var(--off); }
+    .feat-layout {
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      gap: 80px; align-items: center;
+    }
+    .feat-left { display: flex; flex-direction: column; align-items: flex-start; }
+    .feat-left .lead { max-width: 340px; }
+    .feat-cta { margin-top: 32px; }
+
+    .feat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .feat-card {
+      background: var(--white); border: 1px solid var(--border);
+      border-radius: 20px; padding: 28px 24px;
+      transition: box-shadow 0.28s, transform 0.28s, border-color 0.28s;
+    }
+    .feat-card:hover {
+      box-shadow: 0 12px 36px rgba(0,0,0,0.07);
+      transform: translateY(-4px);
+      border-color: transparent;
+    }
+    .feat-icon {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: var(--gold-l);
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 16px;
+    }
+    .feat-icon .icon { color: var(--gold-d); }
+    .feat-title { font-size: 15px; font-weight: 700; margin-bottom: 7px; letter-spacing: -0.2px; }
+    .feat-desc  { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+    /* ══════════════════════════════════════════════
+       CTA BANNER
+    ══════════════════════════════════════════════ */
+    .cta-wrap { padding: 0 0 120px; }
+    .cta-box {
+      background: var(--dark); border-radius: 32px;
+      padding: 80px;
+      display: grid; grid-template-columns: 1fr auto;
+      gap: 40px; align-items: center;
+      position: relative; overflow: hidden;
+    }
+    .cta-box::before {
+      content: '';
+      position: absolute;
+      width: 500px; height: 500px;
+      top: -200px; left: -80px;
+      background: radial-gradient(circle, rgba(201,168,76,0.14) 0%, transparent 65%);
+      pointer-events: none;
+    }
+    /* Decorative corner gem icon */
+    .cta-box-deco {
+      position: absolute; right: 80px; top: 50%;
+      transform: translateY(-50%);
+      opacity: 0.05; pointer-events: none;
+    }
+    .cta-txt { position: relative; z-index: 1; }
+    .cta-h2 {
+      font-size: clamp(26px, 3.2vw, 44px);
+      font-weight: 800; letter-spacing: -1.5px;
+      color: #fff; line-height: 1.1; margin-bottom: 12px;
+    }
+    .cta-h2 em { font-style: italic; color: var(--gold); }
+    .cta-sub { font-size: 16px; color: rgba(255,255,255,0.45); }
+    .cta-btn { position: relative; z-index: 1; flex-shrink: 0; }
+
+    /* ══════════════════════════════════════════════
+       FOOTER
+    ══════════════════════════════════════════════ */
+    .footer { border-top: 1px solid var(--border); padding: 52px 0 36px; }
+    .footer-top {
+      display: flex; gap: 80px;
+      padding-bottom: 40px; margin-bottom: 32px;
+      border-bottom: 1px solid var(--border);
+    }
+    .footer-brand { flex: 0 0 260px; }
+    .footer-logo  {
+      display: flex; align-items: center; gap: 9px;
+      font-size: 16px; font-weight: 800; letter-spacing: -0.5px;
+      margin-bottom: 12px;
+    }
+    .footer-logo .logo-accent { color: var(--gold); }
+    .footer-tagline { font-size: 13.5px; color: var(--muted); line-height: 1.65; }
+    .footer-links { flex: 1; display: flex; gap: 64px; }
+    .footer-col h4 {
+      font-size: 11px; font-weight: 700; letter-spacing: 1.5px;
+      text-transform: uppercase; color: var(--muted); margin-bottom: 16px;
+    }
+    .footer-col li { margin-bottom: 10px; }
+    .footer-col a { font-size: 14px; color: var(--muted); transition: color 0.15s; }
+    .footer-col a:hover { color: var(--text); }
+    .footer-bottom {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px; color: var(--subtle);
+    }
+    .footer-bottom-brand {
+      display: flex; align-items: center; gap: 6px;
+    }
+
+    /* ══════════════════════════════════════════════
+       RESPONSIVE
+    ══════════════════════════════════════════════ */
+    @media (max-width: 1024px) {
+      .hero { grid-template-columns: 1fr; min-height: auto; }
+      .hero-l { padding: 120px 0 64px; justify-content: center; }
+      .hero-l-content { margin: 0 auto; padding: 0 32px; }
+      .hero-r { height: 65vw; min-height: 340px; }
+      .hero-r::before { display: none; }
+      .feat-layout { grid-template-columns: 1fr; gap: 48px; }
+      .feat-left { align-items: center; text-align: center; }
+      .feat-left .lead { max-width: 100%; }
+      .cta-box { grid-template-columns: 1fr; text-align: center; padding: 56px 40px; }
+      .cta-box-deco { display: none; }
+      .footer-top { flex-direction: column; gap: 40px; }
+      .footer-brand { flex: none; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 768px) {
+      .w { padding: 0 24px; }
+      .how-grid  { grid-template-columns: 1fr; }
+      .coll-grid { grid-template-columns: 1fr; }
+      .feat-grid { grid-template-columns: 1fr; }
+      .hero-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+      .stat { border: none; padding: 0; }
+      .cta-box { padding: 40px 28px; border-radius: 24px; }
+    }
+    @media (max-width: 480px) {
+      .hero-btns { flex-direction: column; width: 100%; }
+      .btn { justify-content: center; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══ NAV ════════════════════════════════════════════ -->
+<nav class="nav" id="nav">
+  <div class="w">
+    <div class="nav-row">
+      <a class="logo" href="index.html">
+        <svg class="icon logo-gem" width="20" height="20"><use href="#ico-gem"/></svg>
+        Jewelry<span class="logo-accent">VTO</span>
+      </a>
+      <nav class="nav-links" aria-label="Site navigation">
+        <a href="#how">How it works</a>
+        <a href="#collections">Collections</a>
+        <a href="#features">Features</a>
+      </nav>
+      <a href="tryon.html" class="btn btn-dark">
+        Try Now
+        <svg class="icon" width="14" height="14"><use href="#ico-arrow"/></svg>
+      </a>
+    </div>
+  </div>
+</nav>
+
+<!-- ══ HERO ═══════════════════════════════════════════ -->
+<section class="hero">
+
+  <!-- Left: copy -->
+  <div class="hero-l">
+    <div class="hero-l-content">
+
+      <div class="chip chip-gold hero-chip rv">
+        <svg class="icon" width="12" height="12"><use href="#ico-gem"/></svg>
+        AI-Powered Try-On
+      </div>
+
+      <h1 class="hero-h1 rv d1">
+        Wear it<br>before you<br><span>buy it.</span>
+      </h1>
+
+      <p class="hero-p rv d2">
+        Try earrings and necklaces live on your face — right in your browser. No app, no signup, no download. Just open your camera.
+      </p>
+
+      <div class="hero-btns rv d3">
+        <a href="tryon.html" class="btn btn-dark">
+          Start Trying On
+          <svg class="icon" width="14" height="14"><use href="#ico-arrow"/></svg>
+        </a>
+        <a href="#how" class="btn btn-ghost">How it works</a>
+      </div>
+
+      <div class="hero-stats rv d4">
+        <div class="stat">
+          <span class="stat-n">Live</span>
+          <span class="stat-l">3D Fitting</span>
+        </div>
+        <div class="stat">
+          <span class="stat-n">0</span>
+          <span class="stat-l">Downloads needed</span>
+        </div>
+        <div class="stat">
+          <span class="stat-n">60fps</span>
+          <span class="stat-l">Real-time tracking</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Right: photo -->
+  <div class="hero-r">
+    <img src="./assets/hero.jpg" alt="Model wearing gold hoop earring and necklace" loading="eager" />
+    <div class="live-badge">
+      <div class="live-dot"></div>
+      <div class="live-txt">
+        <strong>Live tracking active</strong>
+        <span>Face &amp; pose detection</span>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+<!-- ══ TRUST MARQUEE ══════════════════════════════════ -->
+<div class="marquee-wrap">
+  <div class="marquee-track" aria-hidden="true">
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-target"/></svg>
+      AI face tracking
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-zap"/></svg>
+      Instant product switch
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-shield"/></svg>
+      100% private — no recording
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-globe"/></svg>
+      Works in any browser
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-gem"/></svg>
+      Earrings &amp; Necklaces
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-sparkle"/></svg>
+      Zero calibration needed
+    </span><span class="m-sep"></span>
+    <!-- duplicate for seamless loop -->
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-target"/></svg>
+      AI face tracking
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-zap"/></svg>
+      Instant product switch
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-shield"/></svg>
+      100% private — no recording
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-globe"/></svg>
+      Works in any browser
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-gem"/></svg>
+      Earrings &amp; Necklaces
+    </span><span class="m-sep"></span>
+    <span class="m-item">
+      <svg class="icon" width="14" height="14"><use href="#ico-sparkle"/></svg>
+      Zero calibration needed
+    </span><span class="m-sep"></span>
+  </div>
+</div>
+
+<!-- ══ HOW IT WORKS ════════════════════════════════════ -->
+<section class="how" id="how">
+  <div class="w">
+    <div class="how-head">
+      <div class="kicker rv">How it works</div>
+      <h2 class="h2 rv d1">Three steps to try on anything</h2>
+      <p class="lead rv d2">No setup. No app. Your camera is the fitting room.</p>
+    </div>
+    <div class="how-grid">
+      <div class="how-card rv d1">
+        <span class="how-num">01</span>
+        <div class="how-icon-wrap">
+          <svg class="icon" width="24" height="24"><use href="#ico-camera"/></svg>
+        </div>
+        <h3 class="how-title">Allow camera access</h3>
+        <p class="how-desc">Click "Try Now" and grant camera permission. Your video never leaves your device — all processing happens locally, on-device.</p>
+      </div>
+      <div class="how-card rv d2">
+        <span class="how-num">02</span>
+        <div class="how-icon-wrap">
+          <svg class="icon" width="24" height="24"><use href="#ico-gem"/></svg>
+        </div>
+        <h3 class="how-title">Select a piece</h3>
+        <p class="how-desc">Browse our full catalog of earrings and necklaces. Click any product thumbnail and it loads instantly — no waiting, no lag.</p>
+      </div>
+      <div class="how-card rv d3">
+        <span class="how-num">03</span>
+        <div class="how-icon-wrap">
+          <svg class="icon" width="24" height="24"><use href="#ico-sparkle"/></svg>
+        </div>
+        <h3 class="how-title">See it live on you</h3>
+        <p class="how-desc">AI tracks your face and neck in real time at 60fps. Move naturally — the jewelry follows every movement with precision.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ COLLECTIONS ══════════════════════════════════════ -->
+<section class="coll" id="collections">
+  <div class="w">
+    <div class="coll-head">
+      <div class="kicker rv">Collections</div>
+      <h2 class="h2 rv d1">Explore the catalog</h2>
+      <p class="lead rv d2">Click a collection to jump straight into that try-on experience.</p>
+    </div>
+    <div class="coll-grid">
+
+      <!-- Earrings Luxury Card -->
+      <div class="coll-card rv d1" data-cat="earring" role="button" tabindex="0" aria-label="Try on Earrings collection">
+        <!-- Top bar badges -->
+        <div class="coll-top">
+          <div class="coll-pill">
+            <svg class="icon" width="13" height="13"><use href="#ico-gem"/></svg>
+            <span>Fine Earrings</span>
+          </div>
+          <div class="coll-live-tag">
+            <div class="coll-live-dot"></div>
+            <span>60fps VTO</span>
+          </div>
+        </div>
+
+        <img src="./assets/earrings_hero.jpg" alt="Model wearing gold chandelier earrings" loading="lazy" />
+        <div class="coll-overlay"></div>
+
+        <div class="coll-body">
+          <div class="coll-kicker">
+            <svg class="icon" width="12" height="12"><use href="#ico-sparkle"/></svg>
+            Ear Piercing Tracking
+          </div>
+          <h3 class="coll-name">Earrings</h3>
+          
+          <div class="coll-tags">
+            <span class="coll-tag">✦ Hoops &amp; Huggies</span>
+            <span class="coll-tag">✦ Diamond Studs</span>
+            <span class="coll-tag">✦ Drops &amp; Chandeliers</span>
+          </div>
+
+          <div class="coll-btn">
+            <span class="coll-btn-text">
+              Try On Earrings Live
+            </span>
+            <span class="coll-btn-icon">
+              <svg class="icon" width="13" height="13"><use href="#ico-arrow"/></svg>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Necklaces Luxury Card -->
+      <div class="coll-card rv d2" data-cat="necklace" role="button" tabindex="0" aria-label="Try on Necklaces collection">
+        <!-- Top bar badges -->
+        <div class="coll-top">
+          <div class="coll-pill">
+            <svg class="icon" width="13" height="13"><use href="#ico-chain"/></svg>
+            <span>Fine Necklaces</span>
+          </div>
+          <div class="coll-live-tag">
+            <div class="coll-live-dot"></div>
+            <span>60fps VTO</span>
+          </div>
+        </div>
+
+        <img src="./assets/necklace_hero.jpg" alt="Model wearing gold diamond pendant necklace" loading="lazy" />
+        <div class="coll-overlay"></div>
+
+        <div class="coll-body">
+          <div class="coll-kicker">
+            <svg class="icon" width="12" height="12"><use href="#ico-sparkle"/></svg>
+            Neck &amp; Collar Tracking
+          </div>
+          <h3 class="coll-name">Necklaces</h3>
+
+          <div class="coll-tags">
+            <span class="coll-tag">✦ Gold Chains</span>
+            <span class="coll-tag">✦ Solitaire Pendants</span>
+            <span class="coll-tag">✦ Statement Chokers</span>
+          </div>
+
+          <div class="coll-btn">
+            <span class="coll-btn-text">
+              Try On Necklaces Live
+            </span>
+            <span class="coll-btn-icon">
+              <svg class="icon" width="13" height="13"><use href="#ico-arrow"/></svg>
+            </span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ══ FEATURES ═════════════════════════════════════════ -->
+<section class="feat" id="features">
+  <div class="w">
+    <div class="feat-layout">
+
+      <div class="feat-left">
+        <div class="kicker rv">Why it works</div>
+        <h2 class="h2 rv d1">Built for real<br>shopping decisions</h2>
+        <p class="lead rv d2">Every detail is engineered for accuracy so you can buy with genuine confidence.</p>
+        <div class="feat-cta rv d3">
+          <a href="tryon.html" class="btn btn-dark">
+            Open the Try-On
+            <svg class="icon" width="14" height="14"><use href="#ico-arrow"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <div class="feat-grid">
+        <div class="feat-card rv d1">
+          <div class="feat-icon">
+            <svg class="icon" width="22" height="22"><use href="#ico-target"/></svg>
+          </div>
+          <h3 class="feat-title">Sub-pixel face tracking</h3>
+          <p class="feat-desc">478-point face mesh places earrings on your exact earlobe — not just "near the ear."</p>
+        </div>
+        <div class="feat-card rv d2">
+          <div class="feat-icon">
+            <svg class="icon" width="22" height="22"><use href="#ico-zap"/></svg>
+          </div>
+          <h3 class="feat-title">Instant switching</h3>
+          <p class="feat-desc">Click any product and it appears in under a second. Browse hundreds with zero delay.</p>
+        </div>
+        <div class="feat-card rv d3">
+          <div class="feat-icon">
+            <svg class="icon" width="22" height="22"><use href="#ico-shield"/></svg>
+          </div>
+          <h3 class="feat-title">Fully private</h3>
+          <p class="feat-desc">Your camera feed never leaves your device. No servers, no recording, no data stored.</p>
+        </div>
+        <div class="feat-card rv d4">
+          <div class="feat-icon">
+            <svg class="icon" width="22" height="22"><use href="#ico-globe"/></svg>
+          </div>
+          <h3 class="feat-title">Any browser</h3>
+          <p class="feat-desc">Chrome, Safari, Firefox, Edge — desktop or mobile. No install, no plugin, no account.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ CTA BANNER ═══════════════════════════════════════ -->
+<div class="cta-wrap">
+  <div class="w">
+    <div class="cta-box rv">
+      <!-- Decorative background gem icon -->
+      <div class="cta-box-deco">
+        <svg width="200" height="200" fill="none" stroke="#fff" stroke-width="1">
+          <use href="#ico-gem" width="200" height="200"/>
+        </svg>
+      </div>
+      <div class="cta-txt">
+        <h2 class="cta-h2">Your fitting room is <em>already open.</em></h2>
+        <p class="cta-sub">Allow camera access and start trying on. Takes less than 10 seconds.</p>
+      </div>
+      <div class="cta-btn">
+        <a href="tryon.html" class="btn btn-gold" style="padding: 16px 36px; font-size: 15px;">
+          Open Try-On
+          <svg class="icon" width="15" height="15"><use href="#ico-arrow"/></svg>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ FOOTER ════════════════════════════════════════════ -->
+<footer class="footer">
+  <div class="w">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <div class="footer-logo">
+          <svg class="icon logo-gem" width="18" height="18"><use href="#ico-gem"/></svg>
+          Jewelry<span class="logo-accent">VTO</span>
+        </div>
+        <p class="footer-tagline">Virtual try-on for fine jewelry — directly in your browser, no download needed.</p>
+      </div>
+      <nav class="footer-links">
+        <div class="footer-col">
+          <h4>Try On</h4>
+          <ul>
+            <li><a href="tryon.html">Earrings</a></li>
+            <li><a href="tryon.html?cat=necklace">Necklaces</a></li>
+            <li><a href="tryon.html">All collections</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Learn</h4>
+          <ul>
+            <li><a href="#how">How it works</a></li>
+            <li><a href="#features">Features</a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2025 Jewelry VTO. All rights reserved.</span>
+      <div class="footer-bottom-brand">
+        <svg class="icon" width="14" height="14" style="color:var(--gold)"><use href="#ico-gem"/></svg>
+        <span>Made for fine jewelry lovers</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!-- ══ Script ════════════════════════════════════════════ -->
+<script>
+(function(){
+  // Nav scroll shadow
+  const nav = document.getElementById('nav');
+  window.addEventListener('scroll', () => nav.classList.toggle('solid', scrollY > 24), {passive:true});
+
+  // Scroll reveal
+  const io = new IntersectionObserver(
+    entries => entries.forEach(e => { if(e.isIntersecting){ e.target.classList.add('on'); io.unobserve(e.target); } }),
+    { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
+  );
+  document.querySelectorAll('.rv').forEach(el => {
+    if(el.closest('.hero')) { requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on'))); }
+    else { io.observe(el); }
+  });
+
+  // Collection cards → tryon.html?cat=
+  document.querySelectorAll('[data-cat]').forEach(card => {
+    const go = () => location.href = 'tryon.html?cat=' + card.dataset.cat;
+    card.addEventListener('click', go);
+    card.addEventListener('keydown', e => (e.key==='Enter'||e.key===' ') && (e.preventDefault(), go()));
+  });
+})();
+</script>
+
+</body>
+</html>
