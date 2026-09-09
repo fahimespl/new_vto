@@ -263,6 +263,19 @@ function blobToBase64(blob) {
   });
 }
 
+// Helper to classify item category strictly
+function classifyItemCategory(item) {
+  if (!item) return "earring";
+  const lower = ((item.name || "") + " " + (item.glb || "") + " " + (item.id || "")).toLowerCase();
+  if (lower.includes("necklace") || lower.includes("chain") || lower.includes("pendant") || lower.includes("choker") || lower.includes("collar")) {
+    return "necklace";
+  }
+  if (lower.includes("earring") || lower.includes("stud") || lower.includes("hoop") || lower.includes("drop")) {
+    return "earring";
+  }
+  return item.category === "necklace" ? "necklace" : "earring";
+}
+
 // ─── Catalog loading ─────────────────────────────────────────────────────────
 
 async function loadCatalog() {
@@ -296,19 +309,31 @@ async function loadCatalog() {
   (baseCatalog.earrings || []).forEach(p => { p.category = "earring"; });
   (baseCatalog.necklaces || []).forEach(p => { p.category = "necklace"; });
 
-  // Merge stored custom products
+  // Merge stored custom products with auto-healing
   const customItems = getCustomProducts();
   const earrings = [...(baseCatalog.earrings || [])];
   const necklaces = [...(baseCatalog.necklaces || [])];
 
   customItems.forEach(item => {
-    const isNecklace = item.category === "necklace";
+    const cat = classifyItemCategory(item);
+    item.category = cat;
+    const isNecklace = cat === "necklace";
     const target = isNecklace ? necklaces : earrings;
-    item.category = isNecklace ? "necklace" : "earring";
+    const other = isNecklace ? earrings : necklaces;
+
+    // Remove from wrong list if present
+    const idx = other.findIndex(p => p.id === item.id);
+    if (idx !== -1) other.splice(idx, 1);
+
     if (!target.some(p => p.id === item.id)) {
       target.unshift(item);
     }
   });
+
+  // Re-save cleaned custom items back to localStorage
+  try {
+    localStorage.setItem(CUSTOM_CATALOG_KEY, JSON.stringify(customItems));
+  } catch (e) {}
 
   catalog = { earrings, necklaces };
   renderProductGrid();
@@ -323,7 +348,8 @@ function renderProductGrid() {
   
   // Strictly filter products to only show items belonging to the active category
   let products = (catalog[key] || []).filter((p) => {
-    return isNecklace ? (p.category === "necklace") : (p.category === "earring" || !p.category);
+    const cat = classifyItemCategory(p);
+    return isNecklace ? (cat === "necklace") : (cat === "earring");
   });
 
   if (searchQuery) {
@@ -557,15 +583,19 @@ searchInput.addEventListener("input", (e) => {
 
 // ─── Upload Modal Interface & Logic ─────────────────────────────────────────
 
+function setUploadModalCategory(cat) {
+  const chosen = (cat === "necklace") ? "necklace" : "earring";
+  document.querySelectorAll('#uploadModal input[name="jewelCategory"]').forEach(input => {
+    input.checked = (input.value === chosen);
+  });
+  document.querySelectorAll('#uploadModal .category-radio-btn').forEach(btn => {
+    const hasMatch = btn.querySelector(`input[value="${chosen}"]`);
+    btn.classList.toggle("active", Boolean(hasMatch));
+  });
+}
+
 function openUploadModal() {
-  const cat = activeCategory === "necklace" ? "necklace" : "earring";
-  const radio = document.querySelector(`input[name="jewelCategory"][value="${cat}"]`);
-  if (radio) {
-    radio.checked = true;
-    document.querySelectorAll(".category-radio-btn").forEach(btn => btn.classList.remove("active"));
-    const parent = radio.closest(".category-radio-btn");
-    if (parent) parent.classList.add("active");
-  }
+  setUploadModalCategory(activeCategory);
   uploadModal.classList.add("open");
   uploadModal.setAttribute("aria-hidden", "false");
   jewelNameInput.focus();
@@ -591,12 +621,13 @@ uploadModal.addEventListener("click", (e) => {
   if (e.target === uploadModal) closeUploadModal();
 });
 
-// Category radio buttons inside modal
-document.querySelectorAll('input[name="jewelCategory"]').forEach(input => {
-  input.addEventListener("change", () => {
-    document.querySelectorAll(".category-radio-btn").forEach(btn => btn.classList.remove("active"));
-    const parent = input.closest(".category-radio-btn");
-    if (parent) parent.classList.add("active");
+// Category radio buttons inside upload modal - attach to both label and input
+document.querySelectorAll('#uploadModal .category-radio-btn').forEach(btn => {
+  btn.addEventListener("click", (e) => {
+    const input = btn.querySelector('input[name="jewelCategory"]');
+    if (input) {
+      setUploadModalCategory(input.value);
+    }
   });
 });
 
@@ -605,6 +636,15 @@ jewelGlbFileInput.addEventListener("change", (e) => {
   const file = e.target.files[0];
   if (file) {
     glbDropzoneText.innerHTML = `<strong style="color:#a3f7b5">${file.name}</strong><span>${(file.size / 1024 / 1024).toFixed(2)} MB • Ready for auto-normalization</span>`;
+    
+    // Auto-detect necklace vs earring from filename
+    const lower = file.name.toLowerCase();
+    if (lower.includes("necklace") || lower.includes("chain") || lower.includes("pendant") || lower.includes("choker")) {
+      setUploadModalCategory("necklace");
+    } else if (lower.includes("earring") || lower.includes("stud") || lower.includes("hoop")) {
+      setUploadModalCategory("earring");
+    }
+
     if (!jewelNameInput.value.trim()) {
       const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]/g, " ");
       jewelNameInput.value = cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
@@ -631,8 +671,17 @@ uploadJewelryForm.addEventListener("submit", async (e) => {
   e.preventDefault();
 
   const name = jewelNameInput.value.trim();
-  const category = document.querySelector('input[name="jewelCategory"]:checked')?.value || "earring";
+  const checkedRadio = document.querySelector('#uploadModal input[name="jewelCategory"]:checked');
+  let category = checkedRadio ? checkedRadio.value : activeCategory;
   const glbFile = jewelGlbFileInput.files[0];
+
+  // Auto-verify category by product name / filename heuristics
+  const checkText = (name + " " + (glbFile ? glbFile.name : "")).toLowerCase();
+  if (checkText.includes("necklace") || checkText.includes("chain") || checkText.includes("pendant") || checkText.includes("choker")) {
+    category = "necklace";
+  } else if (checkText.includes("earring") || checkText.includes("stud") || checkText.includes("hoop")) {
+    category = "earring";
+  }
   const thumbFile = jewelThumbFileInput.files[0];
   const autoDownload = document.getElementById("autoDownloadGlbCheck")?.checked;
 

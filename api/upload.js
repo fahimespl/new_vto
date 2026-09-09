@@ -29,7 +29,13 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Missing required parameters: id, name, and glbBase64' });
   }
 
-  const cleanCategory = category === 'necklace' ? 'necklace' : 'earring';
+  let cleanCategory = (category === 'necklace') ? 'necklace' : 'earring';
+  const checkName = ((name || '') + ' ' + (filename || '')).toLowerCase();
+  if (checkName.includes('necklace') || checkName.includes('chain') || checkName.includes('pendant') || checkName.includes('choker')) {
+    cleanCategory = 'necklace';
+  } else if (checkName.includes('earring') || checkName.includes('stud') || checkName.includes('hoop')) {
+    cleanCategory = 'earring';
+  }
   const cleanId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
 
   // If no Vercel Blob token configured, signal client to use local fallback
@@ -37,6 +43,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       success: false,
       fallback: true,
+      category: cleanCategory,
       message: 'Vercel Blob storage is not connected (BLOB_READ_WRITE_TOKEN missing). Saving locally in your browser.'
     });
   }

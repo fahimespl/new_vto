@@ -13,6 +13,17 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
+  function classifyCategory(item) {
+    const lower = ((item.name || '') + ' ' + (item.glb || '')).toLowerCase();
+    if (lower.includes('necklace') || lower.includes('chain') || lower.includes('pendant') || lower.includes('choker')) {
+      return 'necklace';
+    }
+    if (lower.includes('earring') || lower.includes('stud') || lower.includes('hoop')) {
+      return 'earring';
+    }
+    return item.category === 'necklace' ? 'necklace' : 'earring';
+  }
+
   try {
     // 1. Load base catalog.json from repo
     let baseCatalog = { earrings: [], necklaces: [] };
@@ -38,18 +49,20 @@ export default async function handler(req, res) {
           const response = await fetch(remoteCatalogBlob.url, { cache: 'no-store' });
           if (response.ok) {
             const remoteCatalog = await response.json();
-            const remoteEarrings = remoteCatalog.earrings || [];
-            const remoteNecklaces = remoteCatalog.necklaces || [];
+            const allRemote = [...(remoteCatalog.earrings || []), ...(remoteCatalog.necklaces || [])];
 
-            remoteEarrings.forEach(item => {
-              if (!earrings.some(p => p.id === item.id)) {
-                earrings.unshift(item);
-              }
-            });
+            allRemote.forEach(item => {
+              const cat = classifyCategory(item);
+              item.category = cat;
+              const target = (cat === 'necklace') ? necklaces : earrings;
+              const other = (cat === 'necklace') ? earrings : necklaces;
 
-            remoteNecklaces.forEach(item => {
-              if (!necklaces.some(p => p.id === item.id)) {
-                necklaces.unshift(item);
+              // Ensure no duplicate in other list
+              const otherIdx = other.findIndex(p => p.id === item.id);
+              if (otherIdx !== -1) other.splice(otherIdx, 1);
+
+              if (!target.some(p => p.id === item.id)) {
+                target.unshift(item);
               }
             });
           }
