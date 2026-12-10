@@ -31,12 +31,22 @@ export default async function handler(req, res) {
     if (lower.includes('earring') || lower.includes('stud') || lower.includes('hoop')) {
       return 'earring';
     }
-    return item.category === 'necklace' ? 'necklace' : 'earring';
+    if (lower.includes('ring') || lower.includes('band')) {
+      return 'ring';
+    }
+    if (lower.includes('bracelet') || lower.includes('bangle') || lower.includes('wrist')) {
+      return 'bracelet';
+    }
+    // Fallback to explicit category
+    if (item.category === 'necklace') return 'necklace';
+    if (item.category === 'ring') return 'ring';
+    if (item.category === 'bracelet') return 'bracelet';
+    return 'earring';
   }
 
   try {
     // 1. Load base catalog.json from repo
-    let baseCatalog = { earrings: [], necklaces: [] };
+    let baseCatalog = { earrings: [], necklaces: [], rings: [], bracelets: [] };
     try {
       const catalogPath = path.join(process.cwd(), 'catalog.json');
       if (fs.existsSync(catalogPath)) {
@@ -49,6 +59,8 @@ export default async function handler(req, res) {
 
     const earrings = [...(baseCatalog.earrings || [])].map(i => ({ ...i, category: 'earring' }));
     const necklaces = [...(baseCatalog.necklaces || [])].map(i => ({ ...i, category: 'necklace' }));
+    const rings = [...(baseCatalog.rings || [])].map(i => ({ ...i, category: 'ring' }));
+    const bracelets = [...(baseCatalog.bracelets || [])].map(i => ({ ...i, category: 'bracelet' }));
 
     const token = getBlobToken();
 
@@ -61,17 +73,32 @@ export default async function handler(req, res) {
           const response = await fetch(remoteCatalogBlob.url, { cache: 'no-store' });
           if (response.ok) {
             const remoteCatalog = await response.json();
-            const allRemote = [...(remoteCatalog.earrings || []), ...(remoteCatalog.necklaces || [])];
+            const allRemote = [...(remoteCatalog.earrings || []), ...(remoteCatalog.necklaces || []), ...(remoteCatalog.rings || []), ...(remoteCatalog.bracelets || [])];
 
             allRemote.forEach(item => {
               const cat = classifyCategory(item);
               item.category = cat;
-              const target = (cat === 'necklace') ? necklaces : earrings;
-              const other = (cat === 'necklace') ? earrings : necklaces;
+              
+              let target, others;
+              if (cat === 'necklace') {
+                target = necklaces;
+                others = [earrings, rings, bracelets];
+              } else if (cat === 'ring') {
+                target = rings;
+                others = [earrings, necklaces, bracelets];
+              } else if (cat === 'bracelet') {
+                target = bracelets;
+                others = [earrings, necklaces, rings];
+              } else {
+                target = earrings;
+                others = [necklaces, rings, bracelets];
+              }
 
-              // Ensure no duplicate in other list
-              const otherIdx = other.findIndex(p => p.id === item.id);
-              if (otherIdx !== -1) other.splice(otherIdx, 1);
+              // Ensure no duplicate in other lists
+              others.forEach(list => {
+                const idx = list.findIndex(p => p.id === item.id);
+                if (idx !== -1) list.splice(idx, 1);
+              });
 
               if (!target.some(p => p.id === item.id)) {
                 target.unshift(item);
@@ -84,7 +111,7 @@ export default async function handler(req, res) {
       }
     }
 
-    return res.status(200).json({ earrings, necklaces, hasBlobStorage: Boolean(token) });
+    return res.status(200).json({ earrings, necklaces, rings, bracelets, hasBlobStorage: Boolean(token) });
   } catch (error) {
     console.error('API /catalog error:', error);
     return res.status(500).json({ error: error.message || 'Internal Server Error' });

@@ -2,14 +2,14 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { createOverlayScene } from "./scene.js?v=2";
-import { initTrackers, FACE, POSE } from "./trackers.js?v=3";
+import { initTrackers, FACE, POSE, HAND } from "./trackers.js?v=4";
 import { initDebugCanvas, drawLandmarkDots, drawOffsetLine, computeMetrics } from "./debug.js?v=2";
 import { POSE_GUIDES, evaluateFacePose, evaluatePosePose } from "./poseGuidance.js?v=3";
 import { Vector3Filter, QuaternionFilter, OneEuroFilter } from "./oneEuroFilter.js?v=2";
 import { JitterTracker } from "./jitterTracker.js";
 import { TrackingLossTimer } from "./trackingLoss.js";
 import { countTriangles, formatPreflightReport } from "./preflight.js";
-import { earringTransform, necklaceTransform } from "./anchors.js?v=4";
+import { earringTransform, necklaceTransform, ringTransform, braceletTransform } from "./anchors.js?v=5";
 import { generateThumbnailFromModel } from "./thumbGen.js";
 import {
   normalizeSceneInPlace,
@@ -180,15 +180,15 @@ let jewelryType      = "earring"; // drives which landmarker runs each frame
 
 // ─── Catalog state ────────────────────────────────────────────────────────────
 
-let catalog         = { earrings: [], necklaces: [] };
-let activeCategory  = "earring"; // matches jewelryType values
+let catalog         = { earrings: [], necklaces: [], rings: [], bracelets: [] };
+let activeCategory  = "earring"; // matches jewelryType values (earring, necklace, ring, bracelet)
 let activeProductId = null;      // ID of selected catalog product, or null for test uploads
 let searchQuery     = "";
 let currentAssetKey = null;      // product ID (string) or File (test upload) — used for calibration
 
 // ── Read ?cat= URL param (deep-link from landing page category cards) ──────
 const _urlCat = new URLSearchParams(window.location.search).get("cat");
-if (_urlCat === "earring" || _urlCat === "necklace") {
+if (_urlCat === "earring" || _urlCat === "necklace" || _urlCat === "ring" || _urlCat === "bracelet") {
   activeCategory = _urlCat;
   jewelryType    = _urlCat;
 }
@@ -326,13 +326,23 @@ function classifyItemCategory(item) {
   if (lower.includes("earring") || lower.includes("stud") || lower.includes("hoop") || lower.includes("drop")) {
     return "earring";
   }
-  return item.category === "necklace" ? "necklace" : "earring";
+  if (lower.includes("ring") || lower.includes("band")) {
+    return "ring";
+  }
+  if (lower.includes("bracelet") || lower.includes("bangle") || lower.includes("wrist")) {
+    return "bracelet";
+  }
+  // Fallback to explicit category
+  if (item.category === "necklace") return "necklace";
+  if (item.category === "ring") return "ring";
+  if (item.category === "bracelet") return "bracelet";
+  return "earring";
 }
 
 // ─── Catalog loading ─────────────────────────────────────────────────────────
 
 async function loadCatalog() {
-  let baseCatalog = { earrings: [], necklaces: [] };
+  let baseCatalog = { earrings: [], necklaces: [], rings: [], bracelets: [] };
 
   // 1. Try fetching from Vercel Serverless API (/api/catalog) for cloud persisted items
   try {
@@ -341,7 +351,9 @@ async function loadCatalog() {
       const data = await apiRes.json();
       baseCatalog = {
         earrings: data.earrings || [],
-        necklaces: data.necklaces || []
+        necklaces: data.necklaces || [],
+        rings: data.rings || [],
+        bracelets: data.bracelets || []
       };
     } else {
       throw new Error("API /api/catalog returned " + apiRes.status);
@@ -361,22 +373,40 @@ async function loadCatalog() {
   // Tag base catalog items with category
   (baseCatalog.earrings || []).forEach(p => { p.category = "earring"; });
   (baseCatalog.necklaces || []).forEach(p => { p.category = "necklace"; });
+  (baseCatalog.rings || []).forEach(p => { p.category = "ring"; });
+  (baseCatalog.bracelets || []).forEach(p => { p.category = "bracelet"; });
 
   // Merge stored custom products with auto-healing
   const customItems = getCustomProducts();
   const earrings = [...(baseCatalog.earrings || [])];
   const necklaces = [...(baseCatalog.necklaces || [])];
+  const rings = [...(baseCatalog.rings || [])];
+  const bracelets = [...(baseCatalog.bracelets || [])];
 
   customItems.forEach(item => {
     const cat = classifyItemCategory(item);
     item.category = cat;
-    const isNecklace = cat === "necklace";
-    const target = isNecklace ? necklaces : earrings;
-    const other = isNecklace ? earrings : necklaces;
+    
+    let target, others;
+    if (cat === "necklace") {
+      target = necklaces;
+      others = [earrings, rings, bracelets];
+    } else if (cat === "ring") {
+      target = rings;
+      others = [earrings, necklaces, bracelets];
+    } else if (cat === "bracelet") {
+      target = bracelets;
+      others = [earrings, necklaces, rings];
+    } else {
+      target = earrings;
+      others = [necklaces, rings, bracelets];
+    }
 
-    // Remove from wrong list if present
-    const idx = other.findIndex(p => p.id === item.id);
-    if (idx !== -1) other.splice(idx, 1);
+    // Remove from wrong lists if present
+    others.forEach(list => {
+      const idx = list.findIndex(p => p.id === item.id);
+      if (idx !== -1) list.splice(idx, 1);
+    });
 
     if (!target.some(p => p.id === item.id)) {
       target.unshift(item);
@@ -388,21 +418,33 @@ async function loadCatalog() {
     localStorage.setItem(CUSTOM_CATALOG_KEY, JSON.stringify(customItems));
   } catch (e) {}
 
-  catalog = { earrings, necklaces };
+  catalog = { earrings, necklaces, rings, bracelets };
   renderProductGrid();
 }
 
 // ─── Product grid rendering ───────────────────────────────────────────────────
 
 function renderProductGrid() {
-  const isNecklace = activeCategory === "necklace";
-  const key        = isNecklace ? "necklaces" : "earrings";
-  const iconId     = isNecklace ? "ic-chain" : "ic-gem";
+  let key, iconId;
+  
+  if (activeCategory === "necklace") {
+    key = "necklaces";
+    iconId = "ic-chain";
+  } else if (activeCategory === "ring") {
+    key = "rings";
+    iconId = "ic-gem";  // Using gem icon for ring too, can customize later
+  } else if (activeCategory === "bracelet") {
+    key = "bracelets";
+    iconId = "ic-chain";  // Using chain icon for bracelet, can customize later
+  } else {
+    key = "earrings";
+    iconId = "ic-gem";
+  }
   
   // Strictly filter products to only show items belonging to the active category
   let products = (catalog[key] || []).filter((p) => {
     const cat = classifyItemCategory(p);
-    return isNecklace ? (cat === "necklace") : (cat === "earring");
+    return cat === activeCategory;
   });
 
   if (searchQuery) {
@@ -1095,7 +1137,7 @@ editJewelryForm.addEventListener("submit", async (e) => {
     await newGlbLoadedPromise;
 
     // Handle category switch
-    const newKey = newCategory === "necklace" ? "necklaces" : "earrings";
+    const newKey = newCategory === "necklace" ? "necklaces" : newCategory === "ring" ? "rings" : newCategory === "bracelet" ? "bracelets" : "earrings";
     if (oldKey !== newKey) {
       catalog[oldKey] = (catalog[oldKey] || []).filter(p => p.id !== id);
       product.category = newCategory;
@@ -1355,7 +1397,7 @@ function makeSmootherSet() {
 let smoothers = { main: makeSmootherSet(), left: makeSmootherSet() };
 
 let jitterTrackers    = { main: new JitterTracker(), left: new JitterTracker() };
-let trackingLossTimers= { face: new TrackingLossTimer(), pose: new TrackingLossTimer() };
+let trackingLossTimers= { face: new TrackingLossTimer(), pose: new TrackingLossTimer(), hand: new TrackingLossTimer() };
 
 function resetSmoothers() {
   smoothers.main.pos.reset();
@@ -1368,6 +1410,7 @@ function resetSmoothers() {
   jitterTrackers.left.reset();
   trackingLossTimers.face = new TrackingLossTimer();
   trackingLossTimers.pose = new TrackingLossTimer();
+  trackingLossTimers.hand = new TrackingLossTimer();
 }
 
 // ─── Calibration UI ───────────────────────────────────────────────────────────
@@ -1550,7 +1593,7 @@ async function setupCamera() {
 
 // ─── Main detection loop ──────────────────────────────────────────────────────
 
-let faceLandmarker, poseLandmarker;
+let faceLandmarker, poseLandmarker, handLandmarker;
 let frameCount = 0;
 let fpsTimer   = performance.now();
 
@@ -1618,6 +1661,61 @@ async function detectLoop() {
       }
       stabilityReadout.textContent = `jitter: ${jitterTrackers.main.stdDev().toFixed(4)}`;
     }
+  
+  } else if (jewelryType === "ring") {
+    const result = handLandmarker.detectForVideo(video, now);
+    const hand   = remapLandmarksForCoverCrop(
+      result.landmarks?.[0], video, window.innerWidth, window.innerHeight
+    );
+    const t = hand ? ringTransform(hand, screenToWorld) : null;
+    applyTransform(currentModel, t);
+    updateLiveStatus({ ok: !!hand, message: hand ? "Position looks good" : "Show your hand to the camera" });
+
+    const lostHand = trackingLossTimers.hand?.update(!!hand) || 0;
+    if (debugToggle.checked) {
+      if (hand) {
+        const mcp = hand[HAND.MIDDLE_MCP];
+        const tip = hand[HAND.MIDDLE_TIP];
+        drawLandmarkDots(debugCanvas, hand, { mcp: HAND.MIDDLE_MCP, tip: HAND.MIDDLE_TIP });
+        if (t) {
+          const wt = screenToWorld(mcp.x, mcp.y, mcp.z);
+          metricsEl.textContent = computeMetrics("RING", mcp, t, wt);
+          drawOffsetLine(debugCanvas, camera, wt, currentModel?.position ?? null);
+        }
+      } else {
+        metricsEl.textContent = lostHand > 0
+          ? `RING: no hand detected (lost ${lostHand.toFixed(1)}s)`
+          : "RING: no hand detected";
+      }
+      stabilityReadout.textContent = `jitter: ${jitterTrackers.main.stdDev().toFixed(4)}`;
+    }
+  
+  } else if (jewelryType === "bracelet") {
+    const result = handLandmarker.detectForVideo(video, now);
+    const hand   = remapLandmarksForCoverCrop(
+      result.landmarks?.[0], video, window.innerWidth, window.innerHeight
+    );
+    const t = hand ? braceletTransform(hand, screenToWorld) : null;
+    applyTransform(currentModel, t);
+    updateLiveStatus({ ok: !!hand, message: hand ? "Position looks good" : "Show your hand to the camera" });
+
+    const lostHand = trackingLossTimers.hand?.update(!!hand) || 0;
+    if (debugToggle.checked) {
+      if (hand) {
+        const wrist = hand[HAND.WRIST];
+        drawLandmarkDots(debugCanvas, hand, { wrist: HAND.WRIST });
+        if (t) {
+          const wt = screenToWorld(wrist.x, wrist.y, wrist.z);
+          metricsEl.textContent = computeMetrics("BRACELET", wrist, t, wt);
+          drawOffsetLine(debugCanvas, camera, wt, currentModel?.position ?? null);
+        }
+      } else {
+        metricsEl.textContent = lostHand > 0
+          ? `BRACELET: no hand detected (lost ${lostHand.toFixed(1)}s)`
+          : "BRACELET: no hand detected";
+      }
+      stabilityReadout.textContent = `jitter: ${jitterTrackers.main.stdDev().toFixed(4)}`;
+    }
   }
 
   renderer.render(scene, camera);
@@ -1641,6 +1739,7 @@ async function init() {
     const trackers = await initTrackers();
     faceLandmarker = trackers.faceLandmarker;
     poseLandmarker = trackers.poseLandmarker;
+    handLandmarker = trackers.handLandmarker;
 
     // Apply initial category from URL param and render
     await loadCatalog();

@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    let remoteCatalog = { earrings: [], necklaces: [] };
+    let remoteCatalog = { earrings: [], necklaces: [], rings: [], bracelets: [] };
     const { blobs } = await list({ prefix: 'vto_catalog.json', token });
     let catBlob = blobs && blobs[0];
 
@@ -46,7 +46,7 @@ export default async function handler(req, res) {
     }
 
     // Find and delete the blobs if URLs belong to vercel blob
-    const allProducts = [...(remoteCatalog.earrings || []), ...(remoteCatalog.necklaces || [])];
+    const allProducts = [...(remoteCatalog.earrings || []), ...(remoteCatalog.necklaces || []), ...(remoteCatalog.rings || []), ...(remoteCatalog.bracelets || [])];
     const targetProduct = allProducts.find(p => p.id === id);
 
     if (targetProduct) {
@@ -60,6 +60,8 @@ export default async function handler(req, res) {
 
     remoteCatalog.earrings = (remoteCatalog.earrings || []).filter(p => p.id !== id);
     remoteCatalog.necklaces = (remoteCatalog.necklaces || []).filter(p => p.id !== id);
+    remoteCatalog.rings = (remoteCatalog.rings || []).filter(p => p.id !== id);
+    remoteCatalog.bracelets = (remoteCatalog.bracelets || []).filter(p => p.id !== id);
 
     // Save updated catalog to Vercel Blob
     await put('vto_catalog.json', JSON.stringify(remoteCatalog, null, 2), {

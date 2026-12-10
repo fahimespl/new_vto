@@ -39,12 +39,16 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Missing required parameters: id, name, and glbBase64' });
   }
 
-  let cleanCategory = (category === 'necklace') ? 'necklace' : 'earring';
+  let cleanCategory = (category === 'necklace') ? 'necklace' : (category === 'ring') ? 'ring' : (category === 'bracelet') ? 'bracelet' : 'earring';
   const checkName = ((name || '') + ' ' + (filename || '')).toLowerCase();
   if (checkName.includes('necklace') || checkName.includes('chain') || checkName.includes('pendant') || checkName.includes('choker')) {
     cleanCategory = 'necklace';
   } else if (checkName.includes('earring') || checkName.includes('stud') || checkName.includes('hoop')) {
     cleanCategory = 'earring';
+  } else if (checkName.includes('ring') || checkName.includes('band')) {
+    cleanCategory = 'ring';
+  } else if (checkName.includes('bracelet') || checkName.includes('bangle') || checkName.includes('wrist')) {
+    cleanCategory = 'bracelet';
   }
   const cleanId = id.replace(/[^a-zA-Z0-9_-]/g, '_');
   const token = getBlobToken();
@@ -94,7 +98,7 @@ export default async function handler(req, res) {
     };
 
     // 3. Atomically update central vto_catalog.json in Vercel Blob
-    let remoteCatalog = { earrings: [], necklaces: [] };
+    let remoteCatalog = { earrings: [], necklaces: [], rings: [], bracelets: [] };
     try {
       const { blobs } = await list({ prefix: 'vto_catalog.json', token });
       if (blobs && blobs.length > 0) {
@@ -108,7 +112,7 @@ export default async function handler(req, res) {
       console.warn('Could not read existing remote catalog, creating new:', e);
     }
 
-    const listKey = cleanCategory === 'necklace' ? 'necklaces' : 'earrings';
+    const listKey = cleanCategory === 'necklace' ? 'necklaces' : cleanCategory === 'ring' ? 'rings' : cleanCategory === 'bracelet' ? 'bracelets' : 'earrings';
     remoteCatalog[listKey] = (remoteCatalog[listKey] || []).filter(p => p.id !== newProduct.id);
     remoteCatalog[listKey].unshift(newProduct);
 
