@@ -27,6 +27,19 @@ import {
   clearCalibration,
   defaultCalibration,
 } from "./calibration.js?v=4";
+import { JewelryPhysicsManager } from "./physics.js";
+import { 
+  TryOnHistoryManager, 
+  SkinToneAnalyzer, 
+  MultiHandManager,
+  VTOAnalytics 
+} from "./advancedFeatures.js";
+import { 
+  PerformanceMonitor, 
+  AdaptiveQualityManager,
+  MobileOptimizer,
+  MemoryManager 
+} from "./performance.js";
 
 // ─── DOM refs ────────────────────────────────────────────────────────────────
 
@@ -195,6 +208,22 @@ window.addEventListener("resize", () => {
   composer.setSize(window.innerWidth, window.innerHeight);
   bloomPass.setSize(window.innerWidth, window.innerHeight);
 });
+
+// PHASE 4-6: Initialize advanced systems
+const physicsManager = new JewelryPhysicsManager();
+const historyManager = new TryOnHistoryManager();
+const skinToneAnalyzer = new SkinToneAnalyzer();
+const analytics = new VTOAnalytics();
+const perfMonitor = new PerformanceMonitor();
+const qualityManager = new AdaptiveQualityManager(renderer, composer);
+const memoryManager = new MemoryManager();
+const mobileOptimizer = new MobileOptimizer(renderer, scene);
+
+// Apply mobile optimizations if needed
+if (mobileOptimizer.isMobile) {
+  mobileOptimizer.optimize();
+  qualityManager.setQuality('medium');
+}
 
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.6/");
@@ -1661,7 +1690,7 @@ function applyTransform(mesh, rawT, smootherKey = "main") {
   jitterTrackers[smootherKey].record(mesh.position);
 }
 
-// ─── PHASE 5.4: Screenshot Capture ────────────────────────────────────────────
+// PHASE 5.4 & 5.4: Screenshot Capture with History Support
 
 function captureScreenshot() {
   if (!video || !canvas) {
@@ -1718,7 +1747,7 @@ function captureScreenshot() {
     composer.setSize(originalSize.x, originalSize.y);
 
     // Convert to blob and download
-    captureCanvas.toBlob((blob) => {
+    captureCanvas.toBlob(async (blob) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1726,6 +1755,20 @@ function captureScreenshot() {
       a.click();
       URL.revokeObjectURL(url);
       showToast("📸 Screenshot saved!");
+      
+      // PHASE 5: Save to history
+      if (activeProductId) {
+        const product = [...(catalog.earrings || []), ...(catalog.necklaces || []), ...(catalog.rings || []), ...(catalog.bracelets || [])]
+          .find(p => p.id === activeProductId);
+        
+        if (product) {
+          await historyManager.save(product.id, product.name, activeCategory, blob);
+          analytics.track('screenshot', { 
+            productId: product.id, 
+            category: activeCategory 
+          });
+        }
+      }
       
       // Also offer sharing if Web Share API is available
       if (navigator.share && blob) {
@@ -1889,12 +1932,21 @@ async function detectLoop() {
     }
   }
 
-  // PHASE 1: Render with post-processing (bloom + output)
+  // PHASE 1 & 6: Render with post-processing and performance monitoring
+  const perfMetrics = qualityManager.update();
   composer.render();
+  
+  // PHASE 6: Display performance metrics if debug enabled
+  if (debugToggle.checked) {
+    const report = perfMetrics;
+    status.textContent = `fps: ${report.fps} (${report.quality})`;
+  }
 
   frameCount++;
   if (now - fpsTimer > 1000) {
-    status.textContent = `fps: ${frameCount}`;
+    if (!debugToggle.checked) {
+      status.textContent = `fps: ${frameCount}`;
+    }
     frameCount = 0;
     fpsTimer   = now;
   }
@@ -1923,11 +1975,28 @@ async function init() {
     });
 
     hint.textContent = "Select a product from the catalog";
+    
+    // PHASE 5: Track session start
+    analytics.track('session_start', {
+      device: mobileOptimizer.isMobile ? 'mobile' : 'desktop',
+      quality: qualityManager.currentQuality
+    });
+    
     requestAnimationFrame(detectLoop);
   } catch (err) {
     console.error(err);
     hint.textContent = "Error: " + err.message + " (camera permission or HTTPS/localhost required)";
   }
 }
+
+// PHASE 6: Cleanup on page unload
+window.addEventListener('beforeunload', () => {
+  // Log analytics
+  const summary = analytics.getSummary();
+  console.log('[VTO Analytics] Session Summary:', summary);
+  
+  // Cleanup memory
+  memoryManager.cleanup();
+});
 
 init();
