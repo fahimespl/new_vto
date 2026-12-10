@@ -1,7 +1,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import { createOverlayScene } from "./scene.js?v=2";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { createOverlayScene } from "./scene.js?v=3";
 import { initTrackers, FACE, POSE, HAND } from "./trackers.js?v=4";
 import { initDebugCanvas, drawLandmarkDots, drawOffsetLine, computeMetrics } from "./debug.js?v=2";
 import { POSE_GUIDES, evaluateFacePose, evaluatePosePose } from "./poseGuidance.js?v=3";
@@ -92,6 +96,9 @@ const executeNormDownloadBtn = document.getElementById("executeNormDownloadBtn")
 const normRadioEarringLabel  = document.getElementById("normRadioEarringLabel");
 const normRadioNecklaceLabel = document.getElementById("normRadioNecklaceLabel");
 
+// PHASE 1.4 & 5.4: Screenshot capture button
+const captureScreenshotBtn = document.getElementById("captureScreenshotBtn");
+
 // ─── Sidebar toggle ───────────────────────────────────────────────────────────
 
 openBtn.addEventListener("click", () => {
@@ -166,6 +173,29 @@ debugToggle.addEventListener("change", () => {
 });
 
 const { renderer, scene, camera, screenToWorld } = createOverlayScene(canvas);
+
+// PHASE 1.4: Post-processing setup with bloom effect for gemstones
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.4,  // strength (subtle for jewelry)
+  0.6,  // radius
+  0.85  // threshold (only affects bright materials)
+);
+composer.addPass(bloomPass);
+
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+
+// Update composer on window resize
+window.addEventListener("resize", () => {
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.setSize(window.innerWidth, window.innerHeight);
+});
+
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath("https://www.gstatic.com/draco/versioned/decoders/1.5.6/");
 const gltfLoader = new GLTFLoader();
@@ -1370,9 +1400,63 @@ function rebuildModelInstances() {
   });
 
   currentModel = modelTemplate.clone(true);
+  
+  // PHASE 1.3: Enable shadows and enhance materials for realism
+  currentModel.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+      
+      // Enhance materials for better PBR rendering
+      if (child.material) {
+        // If material is MeshStandardMaterial or MeshPhysicalMaterial, enhance it
+        if (child.material.isMeshStandardMaterial || child.material.isMeshPhysicalMaterial) {
+          child.material.envMapIntensity = 1.0;
+          
+          // Detect metallic materials (gold, silver, etc.) and boost emissive for bloom
+          if (child.material.metalness > 0.7) {
+            child.material.emissive = child.material.color.clone().multiplyScalar(0.1);
+            child.material.emissiveIntensity = 0.2;
+          }
+          
+          // If material name suggests it's a gemstone, add sparkle
+          const matName = (child.material.name || child.name || '').toLowerCase();
+          if (matName.includes('diamond') || matName.includes('gem') || matName.includes('stone') || child.material.transparent) {
+            child.material.emissive = new THREE.Color(0xffffff);
+            child.material.emissiveIntensity = 0.3;
+            child.material.roughness = Math.min(child.material.roughness, 0.1);
+          }
+        }
+      }
+    }
+  });
+  
   scene.add(currentModel);
+  
   if (jewelryType === "earring") {
     currentModelLeft = modelTemplate.clone(true);
+    
+    // Apply same enhancements to left earring
+    currentModelLeft.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+        if (child.material && (child.material.isMeshStandardMaterial || child.material.isMeshPhysicalMaterial)) {
+          child.material.envMapIntensity = 1.0;
+          if (child.material.metalness > 0.7) {
+            child.material.emissive = child.material.color.clone().multiplyScalar(0.1);
+            child.material.emissiveIntensity = 0.2;
+          }
+          const matName = (child.material.name || child.name || '').toLowerCase();
+          if (matName.includes('diamond') || matName.includes('gem') || matName.includes('stone') || child.material.transparent) {
+            child.material.emissive = new THREE.Color(0xffffff);
+            child.material.emissiveIntensity = 0.3;
+            child.material.roughness = Math.min(child.material.roughness, 0.1);
+          }
+        }
+      }
+    });
+    
     scene.add(currentModelLeft);
   }
 }
@@ -1577,6 +1661,93 @@ function applyTransform(mesh, rawT, smootherKey = "main") {
   jitterTrackers[smootherKey].record(mesh.position);
 }
 
+// ─── PHASE 5.4: Screenshot Capture ────────────────────────────────────────────
+
+function captureScreenshot() {
+  if (!video || !canvas) {
+    showToast("Cannot capture: camera not initialized");
+    return;
+  }
+
+  try {
+    // Create off-screen canvas for compositing
+    const captureCanvas = document.createElement('canvas');
+    captureCanvas.width = video.videoWidth || 1280;
+    captureCanvas.height = video.videoHeight || 720;
+    const ctx = captureCanvas.getContext('2d');
+
+    // Draw video frame (mirrored)
+    ctx.save();
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, -captureCanvas.width, 0, captureCanvas.width, captureCanvas.height);
+    ctx.restore();
+
+    // Render Three.js scene on top
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = captureCanvas.width;
+    tempCanvas.height = captureCanvas.height;
+    
+    // Temporarily render at capture resolution
+    const originalSize = renderer.getSize(new THREE.Vector2());
+    renderer.setSize(captureCanvas.width, captureCanvas.height, false);
+    composer.setSize(captureCanvas.width, captureCanvas.height);
+    composer.render();
+    
+    // Get Three.js render
+    const gl = renderer.getContext();
+    const pixels = new Uint8Array(captureCanvas.width * captureCanvas.height * 4);
+    gl.readPixels(0, 0, captureCanvas.width, captureCanvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    
+    // Flip pixels (OpenGL Y is inverted) and composite
+    const imgData = ctx.createImageData(captureCanvas.width, captureCanvas.height);
+    for (let y = 0; y < captureCanvas.height; y++) {
+      for (let x = 0; x < captureCanvas.width; x++) {
+        const srcIdx = ((captureCanvas.height - 1 - y) * captureCanvas.width + x) * 4;
+        const dstIdx = (y * captureCanvas.width + x) * 4;
+        imgData.data[dstIdx] = pixels[srcIdx];
+        imgData.data[dstIdx + 1] = pixels[srcIdx + 1];
+        imgData.data[dstIdx + 2] = pixels[srcIdx + 2];
+        imgData.data[dstIdx + 3] = pixels[srcIdx + 3];
+      }
+    }
+    
+    ctx.putImageData(imgData, 0, 0);
+    
+    // Restore original size
+    renderer.setSize(originalSize.x, originalSize.y, false);
+    composer.setSize(originalSize.x, originalSize.y);
+
+    // Convert to blob and download
+    captureCanvas.toBlob((blob) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `jewelry-tryon-${Date.now()}.jpg`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("📸 Screenshot saved!");
+      
+      // Also offer sharing if Web Share API is available
+      if (navigator.share && blob) {
+        const file = new File([blob], a.download, { type: 'image/jpeg' });
+        navigator.share({
+          title: 'My Virtual Try-On',
+          text: 'Check out this jewelry!',
+          files: [file]
+        }).catch(() => {}); // Silently fail if user cancels
+      }
+    }, 'image/jpeg', 0.92);
+
+  } catch (error) {
+    console.error('Screenshot capture failed:', error);
+    showToast("Failed to capture screenshot");
+  }
+}
+
+if (captureScreenshotBtn) {
+  captureScreenshotBtn.addEventListener("click", captureScreenshot);
+}
+
 // ─── Webcam setup ─────────────────────────────────────────────────────────────
 
 async function setupCamera() {
@@ -1718,7 +1889,8 @@ async function detectLoop() {
     }
   }
 
-  renderer.render(scene, camera);
+  // PHASE 1: Render with post-processing (bloom + output)
+  composer.render();
 
   frameCount++;
   if (now - fpsTimer > 1000) {
