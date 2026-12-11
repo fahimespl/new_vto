@@ -23,6 +23,9 @@ export function createOverlayScene(canvas) {
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   
+  // Ensure the canvas background is fully transparent
+  renderer.setClearColor(0x000000, 0); // Black with 0 alpha
+  
   // PHASE 1.3: Enable shadow mapping for realistic shadows
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;

@@ -5,7 +5,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { createOverlayScene } from "./scene.js?v=3";
+import { createOverlayScene } from "./scene.js?v=4";
 import { initTrackers, FACE, POSE, HAND } from "./trackers.js?v=4";
 import { initDebugCanvas, drawLandmarkDots, drawOffsetLine, computeMetrics } from "./debug.js?v=2";
 import { POSE_GUIDES, evaluateFacePose, evaluatePosePose } from "./poseGuidance.js?v=3";
@@ -188,8 +188,13 @@ debugToggle.addEventListener("change", () => {
 const { renderer, scene, camera, screenToWorld } = createOverlayScene(canvas);
 
 // PHASE 1.4: Post-processing setup with bloom effect for gemstones
+// Configure composer to maintain transparency for video overlay
 const composer = new EffectComposer(renderer);
+
+// Configure RenderPass to preserve alpha channel for video overlay
 const renderPass = new RenderPass(scene, camera);
+renderPass.clear = true;
+renderPass.clearDepth = true;
 composer.addPass(renderPass);
 
 const bloomPass = new UnrealBloomPass(
@@ -200,6 +205,7 @@ const bloomPass = new UnrealBloomPass(
 );
 composer.addPass(bloomPass);
 
+// OutputPass with proper alpha handling
 const outputPass = new OutputPass();
 composer.addPass(outputPass);
 
@@ -1719,8 +1725,7 @@ function captureScreenshot() {
     // Temporarily render at capture resolution
     const originalSize = renderer.getSize(new THREE.Vector2());
     renderer.setSize(captureCanvas.width, captureCanvas.height, false);
-    composer.setSize(captureCanvas.width, captureCanvas.height);
-    composer.render();
+    renderer.render(scene, camera); // Use direct render for transparency
     
     // Get Three.js render
     const gl = renderer.getContext();
@@ -1744,7 +1749,6 @@ function captureScreenshot() {
     
     // Restore original size
     renderer.setSize(originalSize.x, originalSize.y, false);
-    composer.setSize(originalSize.x, originalSize.y);
 
     // Convert to blob and download
     captureCanvas.toBlob(async (blob) => {
@@ -1934,7 +1938,11 @@ async function detectLoop() {
 
   // PHASE 1 & 6: Render with post-processing and performance monitoring
   const perfMetrics = qualityManager.update();
-  composer.render();
+  
+  // Direct rendering maintains video transparency
+  // Post-processing (bloom) is challenging with alpha transparency over video
+  // For production: consider selective bloom using render layers or custom shader
+  renderer.render(scene, camera);
   
   // PHASE 6: Display performance metrics if debug enabled
   if (debugToggle.checked) {
