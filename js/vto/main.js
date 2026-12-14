@@ -77,6 +77,8 @@ const thumbDropzoneText  = document.getElementById("thumbDropzoneText");
 const thumbPreviewImg    = document.getElementById("thumbPreviewImg");
 const radioEarringLabel  = document.getElementById("radioEarringLabel");
 const radioNecklaceLabel = document.getElementById("radioNecklaceLabel");
+const radioRingLabel     = document.getElementById("radioRingLabel");
+const radioBraceletLabel = document.getElementById("radioBraceletLabel");
 const submitUploadModalBtn = document.getElementById("submitUploadModalBtn");
 
 // Edit modal refs
@@ -93,6 +95,8 @@ const editThumbDropzoneText = document.getElementById("editThumbDropzoneText");
 const editGlbDropzoneText   = document.getElementById("editGlbDropzoneText");
 const editRadioEarringLabel = document.getElementById("editRadioEarringLabel");
 const editRadioNecklaceLabel= document.getElementById("editRadioNecklaceLabel");
+const editRadioRingLabel    = document.getElementById("editRadioRingLabel");
+const editRadioBraceletLabel= document.getElementById("editRadioBraceletLabel");
 const submitEditModalBtn = document.getElementById("submitEditModalBtn");
 const downloadEditNormalizedBtn = document.getElementById("downloadEditNormalizedBtn");
 
@@ -108,6 +112,8 @@ const normReportGrid         = document.getElementById("normReportGrid");
 const executeNormDownloadBtn = document.getElementById("executeNormDownloadBtn");
 const normRadioEarringLabel  = document.getElementById("normRadioEarringLabel");
 const normRadioNecklaceLabel = document.getElementById("normRadioNecklaceLabel");
+const normRadioRingLabel     = document.getElementById("normRadioRingLabel");
+const normRadioBraceletLabel = document.getElementById("normRadioBraceletLabel");
 
 // PHASE 1.4 & 5.4: Screenshot capture button
 const captureScreenshotBtn = document.getElementById("captureScreenshotBtn");
@@ -762,7 +768,10 @@ searchInput.addEventListener("input", (e) => {
 // ─── Upload Modal Interface & Logic ─────────────────────────────────────────
 
 function setUploadModalCategory(cat) {
-  const chosen = (cat === "necklace") ? "necklace" : "earring";
+  // Support all 4 jewelry categories: earring, necklace, ring, bracelet
+  const validCategories = ["earring", "necklace", "ring", "bracelet"];
+  const chosen = validCategories.includes(cat) ? cat : "earring";
+  
   document.querySelectorAll('#uploadModal input[name="jewelCategory"]').forEach(input => {
     input.checked = (input.value === chosen);
   });
@@ -815,12 +824,16 @@ jewelGlbFileInput.addEventListener("change", (e) => {
   if (file) {
     glbDropzoneText.innerHTML = `<strong style="color:#a3f7b5">${file.name}</strong><span>${(file.size / 1024 / 1024).toFixed(2)} MB • Ready for auto-normalization</span>`;
     
-    // Auto-detect necklace vs earring from filename
+    // Auto-detect jewelry category from filename
     const lower = file.name.toLowerCase();
     if (lower.includes("necklace") || lower.includes("chain") || lower.includes("pendant") || lower.includes("choker")) {
       setUploadModalCategory("necklace");
     } else if (lower.includes("earring") || lower.includes("stud") || lower.includes("hoop")) {
       setUploadModalCategory("earring");
+    } else if (lower.includes("ring") || lower.includes("band")) {
+      setUploadModalCategory("ring");
+    } else if (lower.includes("bracelet") || lower.includes("bangle") || lower.includes("wrist")) {
+      setUploadModalCategory("bracelet");
     }
 
     if (!jewelNameInput.value.trim()) {
@@ -1042,15 +1055,21 @@ function openEditModal(product) {
   editJewelIdInput.value = product.id;
   editJewelNameInput.value = product.name;
 
-  // Set category radio buttons
-  const isEarring = product.category === "earring" || (catalog.earrings || []).some(p => p.id === product.id);
-  const catVal = isEarring ? "earring" : "necklace";
-  const radio = document.querySelector(`input[name="editJewelCategory"][value="${catVal}"]`);
+  // Set category radio buttons - support all 4 categories
+  const category = product.category || "earring";
+  const radio = document.querySelector(`input[name="editJewelCategory"][value="${category}"]`);
   if (radio) radio.checked = true;
 
   document.querySelectorAll(".category-radio-btn").forEach(btn => btn.classList.remove("active"));
-  const parent = isEarring ? editRadioEarringLabel : editRadioNecklaceLabel;
-  if (parent) parent.classList.add("active");
+  
+  // Find and activate the correct label based on category
+  let activeLabel;
+  if (category === "earring") activeLabel = editRadioEarringLabel;
+  else if (category === "necklace") activeLabel = editRadioNecklaceLabel;
+  else if (category === "ring") activeLabel = editRadioRingLabel;
+  else if (category === "bracelet") activeLabel = editRadioBraceletLabel;
+  
+  if (activeLabel) activeLabel.classList.add("active");
 
   // Show thumbnail preview if available
   const thumbSrc = product.thumb || customBlobs.get(product.id + "_thumb");
@@ -1330,10 +1349,18 @@ function recomputeNormStats() {
   const info = normalizeSceneInPlace(clone, currentNormCategory);
   const triCount = countTriangles(clone);
 
+  // Display friendly category names
+  let categoryDisplay;
+  if (currentNormCategory === "earring") categoryDisplay = "Earring (Stud Top)";
+  else if (currentNormCategory === "necklace") categoryDisplay = "Necklace (Chain Top)";
+  else if (currentNormCategory === "ring") categoryDisplay = "Ring (Band Top)";
+  else if (currentNormCategory === "bracelet") categoryDisplay = "Bracelet (Band Top)";
+  else categoryDisplay = currentNormCategory;
+
   normReportGrid.innerHTML = `
     <div class="norm-report-item">
       <div class="norm-report-label">Target Type</div>
-      <div class="norm-report-val" style="color:var(--gold)">${currentNormCategory === "earring" ? "Earring (Stud Top)" : "Necklace (Chain Top)"}</div>
+      <div class="norm-report-val" style="color:var(--gold)">${categoryDisplay}</div>
     </div>
     <div class="norm-report-item">
       <div class="norm-report-label">Top-Center Anchor</div>
