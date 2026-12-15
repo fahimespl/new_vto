@@ -127,9 +127,18 @@ svg { display: block; flex-shrink: 0; }
 
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-y: auto; /* Enable vertical scrolling for entire sidebar */
+  overflow-x: hidden;
   transition: transform var(--tm);
+  
+  /* Custom scrollbar for sidebar */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(201,168,76,0.35) rgba(0,0,0,0.15);
 }
+#sidebar::-webkit-scrollbar { width: 6px; }
+#sidebar::-webkit-scrollbar-track { background: rgba(0,0,0,0.15); }
+#sidebar::-webkit-scrollbar-thumb { background: rgba(201,168,76,0.35); border-radius: 3px; }
+#sidebar::-webkit-scrollbar-thumb:hover { background: rgba(201,168,76,0.55); }
 #sidebar.collapsed { transform: translateX(-100%); }
 
 /* Decorative top glow arc — gives depth to the glass */
@@ -392,27 +401,18 @@ svg { display: block; flex-shrink: 0; }
   transform: scale(1.05);
 }
 
-/* ── Product grid (Smooth Luxury Scroll) ─────────────── */
+/* ── Product grid (Smooth Luxury Display) ─────────────── */
 #productGrid {
-  flex: 1 1 auto;
+  flex: 0 1 auto; /* Allow shrinking but not growing */
   min-height: 200px;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: visible; /* No internal scrolling - sidebar handles it */
   padding: 6px 14px 24px;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   align-content: start;
   position: relative; z-index: 1;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(201,168,76,0.35) rgba(0,0,0,0.2);
-  scroll-behavior: smooth;
-  -webkit-overflow-scrolling: touch;
 }
-#productGrid::-webkit-scrollbar { width: 5px; }
-#productGrid::-webkit-scrollbar-track { background: rgba(0,0,0,0.15); border-radius: 4px; }
-#productGrid::-webkit-scrollbar-thumb { background: rgba(201,168,76,0.35); border-radius: 4px; }
-#productGrid::-webkit-scrollbar-thumb:hover { background: rgba(201,168,76,0.65); }
 
 .product-card {
   border-radius: 16px;
@@ -596,15 +596,12 @@ svg { display: block; flex-shrink: 0; }
    SIDEBAR BOTTOM — glass inner panel
 ══════════════════════════════════════════════════════ */
 .sb-bottom {
-  flex-shrink: 0;
+  flex-shrink: 0; /* Don't compress this section */
   border-top: 1px solid var(--glass-border);
   padding: 10px 14px 16px;
   display: flex; flex-direction: column; gap: 8px;
-  overflow-y: auto;
-  max-height: 46%;
+  overflow: visible; /* Sidebar handles scrolling */
   position: relative; z-index: 1;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255,255,255,0.08) transparent;
 
   /* Bottom section own glassy separation */
   background: rgba(0,0,0,0.15);
@@ -974,6 +971,9 @@ svg { display: block; flex-shrink: 0; }
   font-size: 12.5px; font-weight: 600; cursor: pointer;
   transition: all var(--tf);
   user-select: none;
+  /* Force all buttons to be enabled and clickable */
+  opacity: 1 !important;
+  pointer-events: auto !important;
 }
 .category-radio-btn input { display: none; }
 .category-radio-btn:hover {
